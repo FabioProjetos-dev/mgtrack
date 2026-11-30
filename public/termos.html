@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Termo de Uso — MG-TRACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #f4f6f9; --sup: #fff; --borda: #e2e8f0; --texto: #0f172a; --muted: #64748b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--texto); line-height: 1.65; }
+  header { background: #2B3643; color: #fff; padding: 16px; }
+  header div { max-width: 860px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header a { color: #cbd5e1; text-decoration: none; font-size: 14px; }
+  header a:hover { color: #fff; }
+  header strong span { color: #36C6D3; }
+  main { max-width: 860px; margin: 24px auto; padding: 0 16px 40px; }
+  .card { background: var(--sup); border: 1px solid var(--borda); border-radius: 12px; padding: 28px 32px; }
+  .meta { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  #texto { white-space: pre-wrap; font-size: 14.5px; }
+  @media (max-width: 600px) { .card { padding: 20px 18px; } }
+  @media print { header { display: none; } body { background: #fff; } .card { border: none; padding: 0; } }
+</style>
+</head>
+<body>
+<header><div><strong>MG-<span>TRACK</span></strong><span><a href="/">Site</a> · <a href="app.html">Entrar no sistema</a></span></div></header>
+<main>
+  <div class="card">
+    <div class="meta" id="meta">Carregando...</div>
+    <div id="texto"></div>
+  </div>
+</main>
+<script src="js/pagina-termos.js"></script>
+</body>
+</html>

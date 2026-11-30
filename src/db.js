@@ -51,32 +51,169 @@ function getDriver() {
 
 // Converte placeholders "?" em "$1, $2..." (nenhuma SQL do sistema usa "?" literal)
 function toPg(sql) { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); }
-async function query(sql, params = []) { return (await getDriver().query(toPg(sql), params)).rows; }
+
+/* ── Isolamento entre contas (cada empresa que compra acesso tem seus próprios dados)
+   Toda requisição autenticada roda dentro de contexto.run({ conta }) (ver app.js). Nesse contexto:
+   - LEITURAS: cada tabela de dados citada na SQL é trocada por uma CTE com o mesmo nome filtrada pela conta
+     (WITH veiculos AS NOT MATERIALIZED (SELECT * FROM public.veiculos WHERE conta_id = ?) ...). Assim
+     dashboards, relatórios e o CRUD só enxergam os dados da conta, sem precisar repetir o filtro em cada consulta.
+   - ESCRITAS (INSERT/UPDATE/DELETE) numa tabela de dados precisam citar conta_id explicitamente; senão a
+     consulta é bloqueada (falha fechada em vez de gravar/alterar dados de outra conta).
+   Fora do contexto (login, cadastro, webhook, integração dos rastreadores) as consultas são de sistema. */
+const { AsyncLocalStorage } = require('async_hooks');
+const contexto = new AsyncLocalStorage();
+const contaAtual = () => contexto.getStore()?.conta ?? null;
+const comConta = (conta, fn) => contexto.run({ conta }, fn);
+const comoSistema = fn => contexto.run({ conta: null }, fn);
+
+// Tabelas com dados de cada conta: todas as entidades do esquema + viagens
+const TENANT = new Set([...Object.keys(E), 'viagens']);
+const TENANT_RE = new RegExp(`\\b(${[...TENANT].join('|')})\\b`, 'g');
+let schemaName = 'public';
+
+function escopo(sql, params, conta) {
+  const escrita = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?(\w+)/i.exec(sql);
+  if (escrita) {
+    if (TENANT.has(escrita[1]) && !/\bconta_id\b/.test(sql)) {
+      const err = new Error('Gravação sem filtro de conta bloqueada por segurança.'); err.sql = sql.slice(0, 200); throw err;
+    }
+    return [sql, params];
+  }
+  const usadas = [...new Set(sql.match(TENANT_RE) || [])];
+  if (!usadas.length) return [sql, params];
+  const ctes = usadas.map(t => `${t} AS NOT MATERIALIZED (SELECT * FROM "${schemaName}".${t} WHERE conta_id = ?)`).join(', ');
+  const m = /^\s*WITH\s+(RECURSIVE\s+)?/i.exec(sql);
+  const final = m ? `WITH ${m[1] || ''}${ctes}, ${sql.slice(m[0].length)}` : `WITH ${ctes} ${sql}`;
+  return [final, [...usadas.map(() => conta), ...params]];
+}
+
+async function query(sql, params = []) {
+  const conta = contaAtual();
+  if (conta) [sql, params] = escopo(sql, params, conta);
+  return (await getDriver().query(toPg(sql), params)).rows;
+}
+// Consultas de sistema (sessões, contas, faturas, plataforma), fora do isolamento — usar só com ids confiáveis
+async function querySistema(sql, params = []) { return (await getDriver().query(toPg(sql), params)).rows; }
 const one = async (sql, params) => (await query(sql, params))[0];
+const oneSistema = async (sql, params) => (await querySistema(sql, params))[0];
 
 // ── Migração automática a partir do esquema
 const sqlType = t => ({ number: 'DOUBLE PRECISION', money: 'DOUBLE PRECISION', bool: 'INTEGER', ref: 'INTEGER', date: 'DATE', datetime: 'TIMESTAMP(0)' }[t] || 'TEXT');
-const EXTRA_TABLES = {
+// Tabelas de sistema (sem conta_id), criadas antes das tabelas de dados
+const SYSTEM_TABLES = {
   sessoes: 'token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira TIMESTAMP(0) NOT NULL',
-  viagens: `id SERIAL PRIMARY KEY, veiculo_id INTEGER, motorista_id INTEGER, inicio TIMESTAMP(0), fim TIMESTAMP(0), origem TEXT, destino TEXT,
-    km DOUBLE PRECISION, vel_max DOUBLE PRECISION, vel_media DOUBLE PRECISION, paradas INTEGER, tempo_parado_min INTEGER, litros DOUBLE PRECISION`,
+  // Cada empresa que usa o sistema. interna = 1: conta do dono do MG-TRACK (nunca vence nem paga)
+  contas: `id SERIAL PRIMARY KEY, nome TEXT NOT NULL, documento TEXT, responsavel TEXT, email TEXT, telefone TEXT, cidade TEXT,
+    plano_id INTEGER, plano_nome TEXT, valor_mensal DOUBLE PRECISION, vencimento DATE, em_teste INTEGER NOT NULL DEFAULT 0,
+    ativo INTEGER NOT NULL DEFAULT 1, interna INTEGER NOT NULL DEFAULT 0, origem TEXT, limite_veiculos INTEGER, limite_usuarios INTEGER,
+    asaas_cliente_id TEXT, asaas_cliente_ambiente TEXT, termos_versao INTEGER, termos_aceite_em TIMESTAMP(0), termos_ip TEXT,
+    created_at TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Cobranças Pix (Asaas) das assinaturas
+  faturas: `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, plano_id INTEGER, plano_nome TEXT, meses INTEGER NOT NULL DEFAULT 1,
+    valor NUMERIC(12,2) NOT NULL, asaas_id TEXT UNIQUE, ambiente TEXT NOT NULL DEFAULT 'sandbox', status TEXT NOT NULL DEFAULT 'PENDING',
+    vencimento DATE, pix_payload TEXT, pix_recebedor TEXT, pix_expira TEXT, liberado INTEGER NOT NULL DEFAULT 0, liberado_ate DATE,
+    pago_em TIMESTAMP(0), verificado_em TIMESTAMP(0), criado_por INTEGER, descricao TEXT, created_at TIMESTAMP(0) DEFAULT ${NOW}`,
+  asaas_eventos: `id TEXT PRIMARY KEY, evento TEXT, pagamento TEXT, recebido_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Valores de configuração da plataforma (ex.: nome do recebedor do Pix conferido)
+  plataforma: 'chave TEXT PRIMARY KEY, valor TEXT',
+  // Registro de ações sensíveis (pagamentos e painel do gestor)
+  auditoria: `id SERIAL PRIMARY KEY, conta_id INTEGER, usuario_id INTEGER, acao TEXT NOT NULL, detalhes TEXT, ip TEXT, criado_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Planos de assinatura (editados no painel do gestor; aparecem no site)
+  planos: `id SERIAL PRIMARY KEY, nome TEXT NOT NULL, descricao TEXT, preco_mensal NUMERIC(12,2), sob_consulta INTEGER NOT NULL DEFAULT 0,
+    limite_veiculos INTEGER, limite_usuarios INTEGER, recursos TEXT, destaque INTEGER NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0,
+    ativo INTEGER NOT NULL DEFAULT 1, created_at TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Registro de aceite do Termo de Uso (prova do consentimento)
+  termos_aceites: `id SERIAL PRIMARY KEY, usuario_id INTEGER, conta_id INTEGER, nome TEXT, email TEXT, versao INTEGER NOT NULL, ip TEXT, navegador TEXT,
+    aceito_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Logo e imagem principal do site público
+  site_imagens: `chave TEXT PRIMARY KEY, mime TEXT NOT NULL, dados BYTEA NOT NULL, atualizado_em TIMESTAMP(0) DEFAULT ${NOW}`,
 };
+// Colunas fora do esquema de telas (não aparecem nos formulários do CRUD)
+const EXTRA_COLS = {
+  contas: { observacoes: 'TEXT' },
+  // gestor = 1: acessa o painel do gestor (só usuários da conta do dono)
+  usuarios: { gestor: 'INTEGER NOT NULL DEFAULT 0', termos_versao: 'INTEGER', ultimo_acesso: 'TIMESTAMP(0)' },
+};
+const VIAGENS = `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, veiculo_id INTEGER, motorista_id INTEGER, inicio TIMESTAMP(0), fim TIMESTAMP(0), origem TEXT, destino TEXT,
+  km DOUBLE PRECISION, vel_max DOUBLE PRECISION, vel_media DOUBLE PRECISION, paradas INTEGER, tempo_parado_min INTEGER, litros DOUBLE PRECISION`;
+
+// Conta do dono do sistema (criada na primeira execução; recebe os dados que já existiam)
+async function contaDono() {
+  const c = await oneSistema('SELECT id FROM contas WHERE interna = 1 ORDER BY id LIMIT 1');
+  if (c) return c.id;
+  return (await oneSistema(`INSERT INTO contas (nome, interna, origem) VALUES ('MG-TRACK', 1, 'sistema') RETURNING id`)).id;
+}
 
 async function migrate() {
-  const cols = await query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()`);
+  schemaName = (await oneSistema('SELECT current_schema() s')).s || 'public';
+  const cols = await querySistema(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()`);
   const have = {};
   for (const c of cols) (have[c.table_name] ||= new Set()).add(c.column_name);
+  for (const [t, def] of Object.entries(SYSTEM_TABLES)) if (!have[t]) await querySistema(`CREATE TABLE IF NOT EXISTS ${t} (${def})`);
+  if (!have.faturas) await querySistema('CREATE INDEX IF NOT EXISTS ix_faturas_conta ON faturas(conta_id, id DESC)');
+  if (!have.termos_aceites) await querySistema('CREATE INDEX IF NOT EXISTS ix_termos_aceites_conta ON termos_aceites(conta_id)');
   for (const [table, ent] of Object.entries(E)) {
     if (!have[table]) {
-      await query(`CREATE TABLE IF NOT EXISTS ${table} (id SERIAL PRIMARY KEY, ${ent.fields.map(f => `"${f.name}" ${sqlType(f.type)}`).join(', ')},
+      await querySistema(`CREATE TABLE IF NOT EXISTS ${table} (id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, ${ent.fields.map(f => `"${f.name}" ${sqlType(f.type)}`).join(', ')},
         created_at TIMESTAMP(0) DEFAULT ${NOW}, updated_at TIMESTAMP(0) DEFAULT ${NOW})`);
-      for (const f of ent.fields) if (f.type === 'ref') await query(`CREATE INDEX IF NOT EXISTS ix_${table}_${f.name} ON ${table}("${f.name}")`);
+      await querySistema(`CREATE INDEX IF NOT EXISTS ix_${table}_conta ON ${table}(conta_id)`);
+      for (const f of ent.fields) if (f.type === 'ref') await querySistema(`CREATE INDEX IF NOT EXISTS ix_${table}_${f.name} ON ${table}("${f.name}")`);
     } else {
-      for (const f of ent.fields) if (!have[table].has(f.name)) await query(`ALTER TABLE ${table} ADD COLUMN "${f.name}" ${sqlType(f.type)}`);
+      for (const f of ent.fields) if (!have[table].has(f.name)) await querySistema(`ALTER TABLE ${table} ADD COLUMN "${f.name}" ${sqlType(f.type)}`);
     }
   }
-  for (const [t, def] of Object.entries(EXTRA_TABLES)) if (!have[t]) await query(`CREATE TABLE IF NOT EXISTS ${t} (${def})`);
-  if (!have.equipamentos) await query('CREATE UNIQUE INDEX IF NOT EXISTS ux_equipamentos_imei ON equipamentos(imei)');
+  if (!have.viagens) await querySistema(`CREATE TABLE IF NOT EXISTS viagens (${VIAGENS})`);
+  if (!have.equipamentos) await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_equipamentos_imei ON equipamentos(imei)');
+  // O login é único em todo o sistema (o login identifica a conta da empresa)
+  try { await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_login ON usuarios (lower(login))'); }
+  catch (e) { console.warn('[banco] há logins repetidos; índice único não criado:', e.message); }
+  // Banco anterior ao modelo multiempresa: os dados existentes passam a ser da conta do dono
+  const semConta = [...TENANT].filter(t => have[t] && !have[t].has('conta_id'));
+  if (semConta.length) {
+    const dono = await contaDono();
+    for (const t of semConta) {
+      await querySistema(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS conta_id INTEGER`);
+      await querySistema(`UPDATE ${t} SET conta_id = ? WHERE conta_id IS NULL`, [dono]);
+      await querySistema(`ALTER TABLE ${t} ALTER COLUMN conta_id SET NOT NULL`);
+      await querySistema(`CREATE INDEX IF NOT EXISTS ix_${t}_conta ON ${t}(conta_id)`);
+    }
+    console.log(`Dados existentes vinculados à conta do dono (${semConta.length} tabelas).`);
+  }
+  // Depois do conta_id (o gestor inicial é procurado na conta do dono)
+  for (const [t, colunas] of Object.entries(EXTRA_COLS)) {
+    for (const [c, tipo] of Object.entries(colunas)) {
+      if (have[t]?.has(c)) continue;
+      await querySistema(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ${c} ${tipo}`);
+      // Banco que já tinha usuários: o administrador da conta do dono passa a ser gestor
+      if (t === 'usuarios' && c === 'gestor' && have.usuarios) await tornarGestorInicial();
+    }
+  }
+  if (!have.planos) await semearPlanos();
+}
+
+async function tornarGestorInicial() {
+  const dono = await contaDono();
+  const u = await oneSistema(`SELECT id FROM usuarios WHERE conta_id = ? AND ativo = 1 ORDER BY (lower(login) = lower(?)) DESC, id LIMIT 1`,
+    [dono, process.env.ADMIN_LOGIN || 'admin']);
+  if (u) await querySistema('UPDATE usuarios SET gestor = 1 WHERE id = ?', [u.id]);
+}
+
+// Planos iniciais (src/planos.js ou PLANOS_JSON); depois são editados no painel do gestor
+async function semearPlanos() {
+  const { iniciais } = require('./planos');
+  let ordem = 0;
+  for (const p of iniciais()) {
+    await querySistema(`INSERT INTO planos (nome, descricao, preco_mensal, limite_veiculos, limite_usuarios, recursos, destaque, ordem, ativo)
+      VALUES (?,?,?,?,?,?,?,?,1)`, [p.nome, p.descricao, p.preco_mensal, p.limite_veiculos, p.limite_usuarios, p.recursos.join('\n'), p.destaque ? 1 : 0, ++ordem]);
+  }
+}
+
+// Dados padrão de uma conta nova (grupo de administradores e categorias de OS conforme mg-track-sistema.md §4)
+async function prepararConta(contaId) {
+  const grupo = await oneSistema(`INSERT INTO grupos_permissao (conta_id, nome, descricao, permissoes) VALUES (?, 'Administradores', 'Acesso total', 'Todos') RETURNING id`, [contaId]);
+  for (const [nome, cor] of [['Buscar equipamento', '#8E44AD'], ['Instalação com bloqueio', '#3598DC'], ['Instalação simples', '#36C6D3'], ['Manutenção', '#F1C40F'], ['Retirada', '#E7505A']])
+    await querySistema('INSERT INTO categorias_os (conta_id, nome, cor) VALUES (?, ?, ?)', [contaId, nome, cor]);
+  return grupo.id;
 }
 
 // Dados iniciais mínimos: somente o administrador (o banco começa zerado).
@@ -89,26 +226,25 @@ async function bootstrap() {
     // Só redefine se a senha atual for diferente (cada instância serverless executa isto ao iniciar;
     // sem essa checagem as sessões abertas seriam derrubadas a cada nova instância)
     if (u && !checkPassword(process.env.ADMIN_PASSWORD, u.senha)) {
-      await query('UPDATE usuarios SET senha = ?, ativo = 1 WHERE id = ?', [hashPassword(process.env.ADMIN_PASSWORD), u.id]);
+      await query('UPDATE usuarios SET senha = ?, ativo = 1, gestor = 1 WHERE id = ?', [hashPassword(process.env.ADMIN_PASSWORD), u.id]);
       await query('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);
       console.log(`Senha do usuário "${login}" redefinida via ADMIN_RESET.`);
     }
   }
   if ((await one('SELECT COUNT(*) n FROM usuarios')).n > 0) return;
-  const grupo = await one(`INSERT INTO grupos_permissao (nome, descricao, permissoes) VALUES ('Administradores', 'Acesso total', 'Todos') RETURNING id`);
-  await query(`INSERT INTO usuarios (nome, login, email, senha, grupo_permissao_id, ativo) VALUES ('Administrador', ?, NULL, ?, ?, 1)`,
-    [process.env.ADMIN_LOGIN || 'admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), grupo.id]);
-  // Categorias de OS conforme o sistema atual (mg-track-sistema.md §4)
-  for (const [nome, cor] of [['Buscar equipamento', '#8E44AD'], ['Instalação com bloqueio', '#3598DC'], ['Instalação simples', '#36C6D3'], ['Manutenção', '#F1C40F'], ['Retirada', '#E7505A']])
-    await query('INSERT INTO categorias_os (nome, cor) VALUES (?, ?)', [nome, cor]);
+  const dono = await contaDono();
+  const grupo = await prepararConta(dono);
+  await query(`INSERT INTO usuarios (conta_id, nome, login, email, senha, grupo_permissao_id, ativo, gestor) VALUES (?, 'Administrador', ?, NULL, ?, ?, 1, 1)`,
+    [dono, process.env.ADMIN_LOGIN || 'admin', hashPassword(process.env.ADMIN_PASSWORD || 'admin123'), grupo]);
   console.log('Banco inicializado. Usuário administrador criado.');
 }
 
 let readyP = null;
-const ready = () => (readyP ||= migrate().then(bootstrap).catch(e => { readyP = null; throw e; }));
+// Roda fora de qualquer contexto de conta (as consultas de migração são de sistema)
+const ready = () => (readyP ||= comoSistema(() => migrate().then(bootstrap)).catch(e => { readyP = null; throw e; }));
 
 async function reset() {
-  const tables = [...Object.keys(E), ...Object.keys(EXTRA_TABLES)];
+  const tables = [...Object.keys(E), 'viagens', ...Object.keys(SYSTEM_TABLES)];
   await query(`DROP TABLE IF EXISTS ${tables.join(', ')} CASCADE`);
   readyP = null;
   await ready();
@@ -143,4 +279,5 @@ function nowDate() { const s = now(); return new Date(+s.slice(0, 4), +s.slice(5
 function fmtDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function fmtDateTime(d) { return `${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 
-module.exports = { query, one, ready, reset, getDriver, hashPassword, checkPassword, now, toBrt, today, nowDate, fmtDate, fmtDateTime, NOW, TODAY, TZ };
+module.exports = { query, one, querySistema, oneSistema, contexto, contaAtual, comConta, comoSistema, prepararConta, contaDono, TENANT,
+  ready, reset, getDriver, hashPassword, checkPassword, now, toBrt, today, nowDate, fmtDate, fmtDateTime, NOW, TODAY, TZ };

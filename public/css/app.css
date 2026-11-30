@@ -22,6 +22,17 @@ h1, h2, h3 { font-weight: 300; margin: 0; }
 .login-box .brand .logo-mark { font-size: 26px; }
 .login-box h3 { text-align: center; color: var(--widget-title); font-size: 18px; margin-bottom: 18px; }
 .login-box .hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 14px; }
+.login-box .login-links { text-align: center; color: var(--muted); font-size: 13px; margin: 16px 0 0; }
+
+/* ── Aviso do teste grátis / vencimento (header) */
+.trial-badge { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; padding: 5px 6px 5px 12px; border-radius: 16px;
+  background: rgba(54,198,211,.15); border: 1px solid rgba(54,198,211,.45); color: #dff7f9; font-size: 12px; white-space: nowrap; }
+.trial-badge:hover { text-decoration: none; background: rgba(54,198,211,.25); }
+.trial-badge i { color: var(--accent); }
+.trial-badge b { background: var(--accent); color: #12343a; border-radius: 12px; padding: 2px 10px; font-weight: 700; }
+.trial-badge.urgente { background: rgba(231,80,90,.18); border-color: rgba(231,80,90,.55); }
+.trial-badge.urgente i { color: #ff9aa1; }
+@media (max-width: 860px) { .trial-badge span { display: none; } }
 
 /* ── Header */
 .header { position: fixed; top: 0; left: 0; right: 0; height: var(--header-h); background: var(--header); display: flex; align-items: center; z-index: 1000; }
@@ -292,3 +303,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
   body { background: #fff; }
   .portlet { box-shadow: none; }
 }
+
+/* ── Painel do gestor */
+.modal.lg { max-width: 1100px; }
+.g-erro { color: var(--red); min-height: 1.2em; margin: 10px 0 0; font-size: 13px; }
+.stats:has(> .stat:nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.stats:has(> .stat:nth-child(5)) .stat .num { font-size: 26px; }

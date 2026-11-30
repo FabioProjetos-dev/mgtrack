@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planos — MG-TRACK</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="/api/site/tema.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+
+<header class="topo">
+  <div class="container">
+    <a href="/" class="marca" aria-label="MG-TRACK">
+      <img src="img/favicon.svg" alt="" width="34" height="34">
+      <span class="marca-nome">MG-<b>TRACK</b><small>Rastreamento</small></span>
+    </a>
+    <span style="display:flex;gap:10px">
+      <a class="bt bt-contorno" href="app.html" id="topo-entrar">Entrar</a>
+      <button class="bt bt-contorno" id="topo-sair" hidden>Sair</button>
+    </span>
+  </div>
+</header>
+
+<section class="secao secao-cinza">
+  <div class="container">
+    <div class="situacao" id="situacao" hidden>
+      <h2 id="situacao-titulo"></h2>
+      <p id="situacao-texto"></p>
+      <p id="situacao-como"></p>
+      <div class="acoes-aviso">
+        <a class="bt bt-escuro bt-pequeno" href="app.html" id="situacao-sistema" hidden>Voltar para o sistema</a>
+        <a class="bt bt-contorno-escuro bt-pequeno" href="#" id="situacao-whats" hidden target="_blank" rel="noopener">Dúvidas? WhatsApp</a>
+      </div>
+    </div>
+
+    <div class="titulo-secao">
+      <span class="sobre">Planos</span>
+      <h2 id="titulo-planos">Escolha o plano do tamanho da sua operação</h2>
+      <p>Todos os planos têm todos os módulos. Sem fidelidade: mude de plano quando a frota crescer.</p>
+    </div>
+    <div class="planos" id="lista-planos"><p style="text-align:center;color:#525252">Carregando planos...</p></div>
+  </div>
+</section>
+
+<footer class="rodape">
+  <div class="container">
+    <span>© <span id="ano"></span> MG-TRACK Rastreamento Veicular. Todos os direitos reservados.</span>
+    <span><a href="/">Site</a><a href="termos.html">Termo de Uso e Privacidade</a><a href="app.html">Entrar</a></span>
+  </div>
+</footer>
+
+<div class="pix-fundo" id="pix" hidden>
+  <div class="pix-caixa" role="dialog" aria-modal="true" aria-labelledby="pix-titulo">
+    <button class="pix-fechar" id="pix-fechar" aria-label="Fechar">&times;</button>
+    <h3 id="pix-titulo">Pagar com Pix</h3>
+    <div id="pix-corpo"></div>
+  </div>
+</div>
+
+<script src="js/pagina-planos.js"></script>
+</body>
+</html>

@@ -1,13 +1,16 @@
 // Aplicação Express (usada pelo servidor local e pela função serverless da Vercel)
 const express = require('express');
 const path = require('path');
-const crypto = require('crypto');
-const { query, one, ready, checkPassword, hashPassword, now, fmtDateTime, nowDate } = require('./db');
+const { query, one, oneSistema, querySistema, ready, checkPassword, hashPassword, comConta, now } = require('./db');
 const { makeCrud, HttpError, log } = require('./crud');
 const { makeDashboard } = require('./dashboard');
 const { makeReports } = require('./reports');
 const { makeIntegration } = require('./integration');
 const traccar = require('./traccar');
+const { cookies, criarSessao, encerrarSessao, usuarioDaSessao, situacao, contaPublica } = require('./sessao');
+const { makePublico, makeAssinatura } = require('./assinatura');
+const { makeGestor } = require('./gestor');
+const plataforma = require('./plataforma');
 
 const app = express();
 app.disable('x-powered-by');
@@ -25,12 +28,6 @@ app.use('/api', async (req, res, next) => {
   }
 });
 
-const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').filter(c => c.includes('=')).map(c => {
-  const i = c.indexOf('='); return [c.slice(0, i).trim(), decodeURIComponent(c.slice(i + 1).trim())];
-}));
-const SESSION_H = 12;
-const cookie = (req, value, maxAge) => `sid=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${req.secure ? '; Secure' : ''}`;
-
 // Limite simples de tentativas de login por IP (por instância)
 const attempts = new Map();
 app.post('/api/login', async (req, res) => {
@@ -39,37 +36,62 @@ app.post('/api/login', async (req, res) => {
   if (t - a.t > 15 * 60000) { a.n = 0; a.t = t; }
   if (a.n >= 10) throw new HttpError(429, 'Muitas tentativas. Aguarde alguns minutos.');
   const { login, senha } = req.body || {};
-  const u = await one('SELECT * FROM usuarios WHERE login = ? AND ativo = 1', [String(login || '')]);
+  // Login pelo nome de usuário ou, para contas criadas pelo site, pelo e-mail (sem diferenciar maiúsculas)
+  const u = await oneSistema('SELECT * FROM usuarios WHERE lower(login) = lower(?) AND ativo = 1 ORDER BY id LIMIT 1', [String(login || '').trim()]);
   if (!u || !checkPassword(String(senha || ''), u.senha)) { a.n++; attempts.set(ip, a); throw new HttpError(401, 'Usuário ou senha inválidos'); }
   attempts.delete(ip);
-  const token = crypto.randomBytes(32).toString('hex');
-  await query('INSERT INTO sessoes (token, usuario_id, expira) VALUES (?,?,?)', [token, u.id, fmtDateTime(new Date(nowDate().getTime() + SESSION_H * 3600000))]);
-  await query('DELETE FROM sessoes WHERE expira < ?', [now()]);
-  await log(u, 'Login', 'Sistema', u.id, null);
-  res.setHeader('Set-Cookie', cookie(req, token, SESSION_H * 3600));
+  await criarSessao(req, res, u.id);
+  await oneSistema('UPDATE usuarios SET ultimo_acesso = ? WHERE id = ? RETURNING id', [now(), u.id]);
+  await comConta(u.conta_id, () => log(u, 'Login', 'Sistema', u.id, null));
   res.json({ ok: true });
 });
+
+// Site público (planos, cadastro, termo) e webhook do Asaas — sem login
+app.use('/api', makePublico());
 
 // Integração com rastreadores (autenticada por token próprio, não por sessão)
 app.use('/api/integracao', makeIntegration());
 
+// Sessão: identifica o usuário e a conta dele. Daqui em diante tudo roda no contexto da conta
+// (as consultas só enxergam os dados dela — ver db.js). Com o teste encerrado ou a assinatura vencida,
+// só ficam liberadas as rotas para ver a situação e pagar.
+const LIVRES_BLOQUEADO = /^\/(me|logout|assinatura|pagamento)(\/|$)/;
 app.use('/api', async (req, res, next) => {
-  try {
-    const token = cookies(req).sid;
-    const s = token && await one(`SELECT u.id, u.nome, u.login, u.email FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
-      WHERE s.token = ? AND s.expira > ? AND u.ativo = 1`, [token, now()]);
-    if (!s) return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
-    req.user = s; req.token = token;
-    next();
-  } catch (e) { next(e); }
+  const token = cookies(req).sid;
+  const s = token && await usuarioDaSessao(token);
+  if (!s) return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
+  req.user = s; req.token = token;
+  const bloqueio = situacao(s);
+  if (bloqueio && !LIVRES_BLOQUEADO.test(req.path)) return res.status(402).json({ error: bloqueio.mensagem, codigo: bloqueio.codigo });
+  // Usuários das empresas clientes precisam aceitar a versão vigente do Termo de Uso (o dono não)
+  if (!s.interna) {
+    const versao = (await plataforma.lerTermos()).versao;
+    s.termos_pendentes = (s.termos_versao || 0) < versao;
+    s.termos_vigente = versao;
+    if (s.termos_pendentes && !LIVRES_BLOQUEADO.test(req.path)) return res.status(403).json({ error: 'Leia e aceite o Termo de Uso para continuar.', codigo: 'TERMOS_PENDENTES' });
+  }
+  comConta(s.conta_id, next);
 });
 
 app.post('/api/logout', async (req, res) => {
   await query('DELETE FROM sessoes WHERE token = ?', [req.token]);
-  res.setHeader('Set-Cookie', cookie(req, '', 0));
+  encerrarSessao(req, res);
   res.json({ ok: true });
 });
-app.get('/api/me', (req, res) => res.json(req.user));
+app.get('/api/me', (req, res) => res.json({ id: req.user.id, nome: req.user.nome, login: req.user.login, email: req.user.email,
+  gestor: !!req.user.gestor, termos_pendentes: !!req.user.termos_pendentes, conta: contaPublica(req.user) }));
+// Aceite do Termo de Uso (nova versão publicada no painel do gestor)
+app.post('/api/me/termos', async (req, res) => {
+  const versao = (await plataforma.lerTermos()).versao;
+  if (Number(req.body?.versao) !== versao) throw new HttpError(409, 'O Termo de Uso foi atualizado. Recarregue a página e leia a nova versão.');
+  await querySistema('UPDATE usuarios SET termos_versao = ? WHERE id = ?', [versao, req.user.id]);
+  await querySistema('INSERT INTO termos_aceites (usuario_id, conta_id, nome, email, versao, ip, navegador) VALUES (?,?,?,?,?,?,?)',
+    [req.user.id, req.user.conta_id, req.user.nome, req.user.email || req.user.login, versao, String(req.ip || '').slice(0, 80), String(req.headers['user-agent'] || '').slice(0, 300)]);
+  res.json({ ok: true });
+});
+// Painel do gestor (dono do MG-TRACK): empresas clientes, planos, pagamentos, site, termo e administradores
+app.use('/api/gestor', makeGestor());
+app.use('/api', makeAssinatura());
 app.put('/api/me', async (req, res) => {
   const { nome, email, senha_atual, senha_nova } = req.body || {};
   if (!String(nome || '').trim()) throw new HttpError(400, 'Informe o nome');
@@ -77,9 +99,9 @@ app.put('/api/me', async (req, res) => {
     const u = await one('SELECT senha FROM usuarios WHERE id = ?', [req.user.id]);
     if (!checkPassword(String(senha_atual || ''), u.senha)) throw new HttpError(400, 'Senha atual incorreta');
     if (String(senha_nova).length < 6) throw new HttpError(400, 'A nova senha deve ter ao menos 6 caracteres');
-    await query('UPDATE usuarios SET senha = ? WHERE id = ?', [hashPassword(String(senha_nova)), req.user.id]);
+    await query('UPDATE usuarios SET senha = ? WHERE id = ? AND conta_id = ?', [hashPassword(String(senha_nova)), req.user.id, req.user.conta_id]);
   }
-  await query('UPDATE usuarios SET nome = ?, email = ? WHERE id = ?', [String(nome).trim(), email || null, req.user.id]);
+  await query('UPDATE usuarios SET nome = ?, email = ? WHERE id = ? AND conta_id = ?', [String(nome).trim(), email || null, req.user.id, req.user.conta_id]);
   res.json({ ok: true });
 });
 
@@ -89,7 +111,12 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'GET' && SYNC_PATHS.test(req.path)) traccar.syncIfStale().then(() => next());
   else next();
 });
-app.get('/api/traccar/status', async (req, res) => res.json(await traccar.status()));
+// O servidor Traccar é um só para todas as contas: totais gerais só aparecem para a conta do dono
+app.get('/api/traccar/status', async (req, res) => {
+  const st = await traccar.status();
+  if (!req.user.interna) { delete st.dispositivos; delete st.veiculos_atualizados; }
+  res.json(st);
+});
 
 app.use('/api', makeCrud());
 app.use('/api', makeDashboard());
@@ -100,6 +127,8 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrad
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use((err, req, res, next) => {
+  // Valor único repetido (ex.: IMEI já cadastrado em qualquer conta, login já usado)
+  if (err.code === '23505') { err.status = 409; err.message = 'Já existe um cadastro com este valor (ex.: IMEI ou login já usado).'; }
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
   if (status >= 500) console.error(err);
   // Erros inesperados (sem status definido) não expõem detalhes; os tratados mostram sua mensagem

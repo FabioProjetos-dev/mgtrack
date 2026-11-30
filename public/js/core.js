@@ -8,6 +8,9 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = await res.json(); } catch { /* sem corpo */ }
   if (res.status === 401 && path !== '/login') { App.user = null; renderLogin(); throw new Error('Sessão expirada'); }
+  // Teste grátis encerrado / assinatura vencida: só a página de planos fica disponível
+  if (res.status === 402) { location.href = '/planos.html'; throw new Error(data?.error || 'Assinatura vencida'); }
+  if (res.status === 403 && data?.codigo === 'TERMOS_PENDENTES') { boot(); throw new Error(data.error); }
   if (!res.ok) throw new Error(data?.error || `Erro ${res.status}`);
   return data;
 }

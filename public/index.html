@@ -1,26 +1,166 @@
-<!doctype html>
-<html lang="pt-BR">
+<!DOCTYPE html>
+<html lang="pt-br">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MG-TRACK Rastreamento Veicular</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%232B3643'/><circle cx='16' cy='13' r='6' fill='none' stroke='%2336C6D3' stroke-width='3'/><path d='M16 19v8' stroke='%2336C6D3' stroke-width='3'/></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="css/app.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MG-TRACK — Plataforma de rastreamento veicular e gestão para empresas de rastreamento</title>
+<meta name="description" content="Monitoramento em tempo real, equipamentos, chips, contratos, cobranças, ordens de serviço e relatórios da sua empresa de rastreamento em um só sistema. Teste grátis.">
+<meta property="og:title" content="MG-TRACK">
+<meta property="og:description" content="Plataforma de rastreamento veicular e gestão para empresas de rastreamento.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="/api/site/tema.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-  <div id="root"></div>
-  <div id="toasts"></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/menu.js"></script>
-  <script src="js/crud.js"></script>
-  <script src="js/pages.js"></script>
-  <script src="js/app.js"></script>
+
+<header class="topo">
+  <div class="container">
+    <a href="#" class="marca" aria-label="MG-TRACK">
+      <img src="img/favicon.svg" alt="" width="34" height="34">
+      <span class="marca-nome">MG-<b>TRACK</b><small>Rastreamento</small></span>
+    </a>
+    <button class="menu-mobile" aria-label="Abrir menu" id="btn-menu">☰</button>
+    <nav id="nav">
+      <a class="link" href="#funcionalidades">Funcionalidades</a>
+      <a class="link" href="#rastreamento">Rastreamento</a>
+      <a class="link" href="#planos">Planos</a>
+      <a class="link" href="#duvidas">Dúvidas</a>
+      <a class="bt bt-contorno" href="app.html">Entrar</a>
+      <a class="bt bt-destaque" href="cadastro.html" data-cta>Teste grátis</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="container">
+    <div>
+      <span class="etiqueta" data-t="hero_etiqueta">Para empresas de rastreamento e gestores de frota</span>
+      <h1><span data-t="hero_titulo">Toda a sua operação de rastreamento</span> <em data-t="hero_destaque">em um só sistema.</em></h1>
+      <p class="sub" data-t="hero_sub">Veículos no mapa em tempo real, rastreadores, chips, contratos, cobranças, ordens de serviço e atendimento, no computador ou no celular.</p>
+      <div class="acoes">
+        <a class="bt bt-destaque" href="cadastro.html" data-cta data-t="hero_botao">Testar grátis por 7 dias</a>
+        <a class="bt bt-contorno" href="#planos">Ver planos</a>
+      </div>
+      <ul class="garantias" data-linhas="hero_garantias">
+        <li>Sem cartão de crédito</li>
+        <li>Sem fidelidade</li>
+        <li>Pronto para usar em minutos</li>
+      </ul>
+    </div>
+    <div class="mapa-falso" aria-hidden="true" data-hero>
+      <svg class="rota" viewBox="0 0 400 300" preserveAspectRatio="none"><path d="M40 250 C 120 200, 140 120, 220 140 S 330 80, 360 50" fill="none" stroke="#36C6D3" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 10"/></svg>
+      <div class="pino" style="left:55%;top:46%"><i style="background:#26C281"></i><span>ABC1D23</span></div>
+      <div class="pino" style="left:22%;top:70%"><i style="background:#82949A"></i><span>XYZ9A88</span></div>
+      <div class="pino" style="left:86%;top:18%"><i style="background:#E7505A"></i><span>MOT0A12</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="secao secao-cinza">
+  <div class="container">
+    <div class="titulo-secao">
+      <span class="sobre" data-t="problema_sobre">O problema</span>
+      <h2 data-t="problema_titulo">Rastrear é só o começo da operação</h2>
+      <p data-t="problema_sub">Quando mapa, estoque, financeiro e técnicos ficam em lugares diferentes, o prejuízo aparece no fim do mês.</p>
+    </div>
+    <div class="grade grade-3" data-cards="problema_cards">
+      <div class="cartao"><div class="ic">📡</div><h3>Rastreador que some do estoque</h3><p>Sem controle por técnico e por região, aparelho extraviado e chip pago sem uso viram custo escondido.</p></div>
+      <div class="cartao"><div class="ic">💸</div><h3>Mensalidade atrasada sem ninguém ver</h3><p>Cliente inadimplente continua rastreado porque o financeiro não conversa com a operação.</p></div>
+      <div class="cartao"><div class="ic">🛠️</div><h3>Instalação sem acompanhamento</h3><p>Ordens de serviço no WhatsApp e no papel: ninguém sabe o que foi instalado, onde e por quem.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="secao" id="funcionalidades">
+  <div class="container">
+    <div class="titulo-secao">
+      <span class="sobre" data-t="func_sobre">Funcionalidades</span>
+      <h2 data-t="func_titulo">Tudo o que a sua empresa de rastreamento precisa</h2>
+      <p data-t="func_sub">Da instalação do rastreador à cobrança da mensalidade, sem precisar de vários sistemas.</p>
+    </div>
+    <div class="grade grade-4" data-cards="func_cards">
+      <div class="cartao"><div class="ic">🗺️</div><h3>Monitoramento</h3><p>Frota no mapa em tempo real, ignição, velocidade, cercas, alertas e eventos para tratar.</p></div>
+      <div class="cartao"><div class="ic">🔒</div><h3>Comandos</h3><p>Bloqueio e desbloqueio remoto, comandos em massa e fila para aparelhos desconectados.</p></div>
+      <div class="cartao"><div class="ic">📦</div><h3>Equipamentos e chips</h3><p>Estoque central e por técnico, transferências, vendas, chips e operadoras.</p></div>
+      <div class="cartao"><div class="ic">🧰</div><h3>Ordens de serviço</h3><p>Instalação, manutenção e retirada com técnico, agenda e baixa automática no estoque.</p></div>
+      <div class="cartao"><div class="ic">💰</div><h3>Financeiro</h3><p>Contratos em comodato ou plataforma, mensalidades, contas a pagar e receber, fluxo de caixa.</p></div>
+      <div class="cartao"><div class="ic">🎧</div><h3>Atendimento</h3><p>Atendimentos com protocolo, assistência 24h, sinistros, vistorias e NPS.</p></div>
+      <div class="cartao"><div class="ic">📊</div><h3>Relatórios</h3><p>Km, paradas, velocidade, offline, jornada de motorista, inadimplência e faturamento.</p></div>
+      <div class="cartao"><div class="ic">📱</div><h3>Em qualquer lugar</h3><p>Funciona no navegador do computador, tablet ou celular. Nada para instalar.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="secao secao-escura" id="rastreamento">
+  <div class="container destaque">
+    <div>
+      <span class="etiqueta" data-t="rast_etiqueta">Rastreamento veicular</span>
+      <h2 data-t="rast_titulo">Saiba onde está cada veículo, e de qual cliente</h2>
+      <p data-t="rast_sub">O MG-TRACK conversa com os rastreadores por um servidor de comunicação próprio, compatível com centenas de modelos.</p>
+      <ul class="lista-check" data-linhas="rast_itens">
+        <li>Online, offline até 24h, até 36h e há mais de 36h</li>
+        <li>Cliente, motorista e equipamento de cada veículo direto no mapa</li>
+        <li>Eventos de ignição, pânico, bateria violada e cercas</li>
+        <li>Atualização automática enquanto você usa o sistema</li>
+      </ul>
+    </div>
+    <div class="grade grade-3" style="grid-template-columns:repeat(2,minmax(0,1fr))" data-cards="rast_cards">
+      <div class="cartao"><div class="ic">⚡</div><h3>Tempo real</h3><p>Posições a cada poucos segundos no painel de monitoramento.</p></div>
+      <div class="cartao"><div class="ic">🚨</div><h3>Alertas</h3><p>Excesso de velocidade, entrada e saída de cerca e alarmes do aparelho.</p></div>
+      <div class="cartao"><div class="ic">🧭</div><h3>Histórico</h3><p>Rotas por ignição, paradas e quilometragem por período.</p></div>
+      <div class="cartao"><div class="ic">🔧</div><h3>Saúde dos aparelhos</h3><p>Equipamentos travados, sem posição ou com excesso de transmissões.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="secao secao-cinza" id="planos">
+  <div class="container">
+    <div class="titulo-secao">
+      <span class="sobre">Planos</span>
+      <h2 data-t="planos_titulo">Escolha o plano do tamanho da sua operação</h2>
+      <p data-t="planos_sub">Todos os planos têm todos os módulos. Mude de plano quando a frota crescer.</p>
+    </div>
+    <div class="planos" id="lista-planos"><p style="text-align:center;color:#525252">Carregando planos...</p></div>
+    <p class="nota-planos" data-t="planos_nota">Todos os planos começam com 7 dias grátis com acesso a todas as funções, sem cartão de crédito e sem fidelidade.</p>
+  </div>
+</section>
+
+<section class="secao" id="duvidas">
+  <div class="container">
+    <div class="titulo-secao">
+      <span class="sobre">Dúvidas</span>
+      <h2 data-t="faq_titulo">Perguntas frequentes</h2>
+    </div>
+    <div class="faq" data-faq="faq_itens">
+      <details><summary>Preciso instalar alguma coisa?</summary><p>Não. O sistema funciona no navegador do computador, tablet ou celular. É só criar a conta e entrar.</p></details>
+      <details><summary>Como funciona o teste grátis?</summary><p>Você cria a conta e usa todas as funções do sistema por <span data-dias>7</span> dias, sem informar cartão. Depois é só escolher um plano e pagar com Pix para continuar com os seus dados.</p></details>
+      <details><summary>Como pago a assinatura?</summary><p>Pelo Pix, direto no sistema: você escolhe o plano, lê o QR Code no app do banco e o acesso é liberado na hora em que o pagamento é confirmado.</p></details>
+      <details><summary>Quais rastreadores são compatíveis?</summary><p>A comunicação é feita por um servidor Traccar, compatível com os principais protocolos do mercado (GT06, Suntech, Teltonika, Coban e muitos outros). Fale com a gente para confirmar o seu modelo.</p></details>
+      <details><summary>Meus dados ficam separados dos de outras empresas?</summary><p>Sim. Cada empresa acessa somente os próprios dados: clientes, veículos, equipamentos e financeiro não aparecem para mais ninguém.</p></details>
+      <details><summary>Posso cancelar quando quiser?</summary><p>Sim. Não existe fidelidade: se não renovar, o acesso é suspenso no vencimento e os dados ficam guardados por 30 dias.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="secao secao-escura chamada">
+  <div class="container">
+    <h2 data-t="cta_titulo">Pronto para organizar a sua operação?</h2>
+    <p data-t="cta_sub">Crie a sua conta agora e comece a usar hoje mesmo.</p>
+    <a class="bt bt-destaque" href="cadastro.html" data-cta data-t="cta_botao">Começar teste grátis</a>
+  </div>
+</section>
+
+<footer class="rodape">
+  <div class="container">
+    <span>© <span id="ano"></span> MG-TRACK Rastreamento Veicular. Todos os direitos reservados.</span>
+    <span><a href="termos.html">Termo de Uso e Privacidade</a><a href="app.html">Entrar</a><a href="#" data-whats hidden>WhatsApp</a></span>
+  </div>
+</footer>
+<a class="whats-flutuante" href="#" data-whats hidden aria-label="Falar no WhatsApp">💬</a>
+
+<script src="js/pagina-inicio.js"></script>
 </body>
 </html>

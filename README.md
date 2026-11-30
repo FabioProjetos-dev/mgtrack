@@ -3,6 +3,17 @@
 Sistema web construído a partir de [mg-track-sistema.md](mg-track-sistema.md): mesmo menu, rotas, módulos e paleta de cores.
 Hospedagem na **Vercel** com banco **PostgreSQL** (Neon ou Supabase). O banco começa **vazio**: só são criados o usuário administrador e as 5 categorias de OS do sistema atual.
 
+O MG-TRACK é **vendido como serviço** (mesma lógica de revenda do Gestão Locadora): qualquer empresa cria a conta pelo site,
+usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só enxerga os próprios dados.
+
+| Página | Endereço |
+|---|---|
+| Site (landing page) | `/` |
+| Cadastro com teste grátis | `/cadastro.html` |
+| Planos e pagamento Pix | `/planos.html` |
+| Termo de Uso | `/termos.html` |
+| Sistema (login) | `/app.html` |
+
 ## Publicar na Vercel + Neon
 
 1. Em [vercel.com](https://vercel.com), entre com o GitHub e clique em **Add New → Project**. Importe o repositório `FabioProjetos-dev/mgtrack`. Em *Framework Preset*, deixe **Other**. **Ainda não faça o deploy.**
@@ -29,6 +40,60 @@ npm run dev            # http://localhost:3000
 
 Sem `DATABASE_URL`, o servidor local usa um Postgres embutido (PGlite) gravado em `data/pg`, sem precisar instalar nada.
 `npm run reset` **apaga todas as tabelas** do banco configurado e recria a estrutura vazia.
+
+## Venda de acesso (teste grátis + assinatura Pix)
+
+- **Cadastro** (`/cadastro.html`): cria a **conta** da empresa e o usuário administrador (login = e-mail) e já entra no sistema.
+  O teste dura `DIAS_TESTE` dias (padrão 7, o dia do cadastro conta) no plano mais completo, sem limites.
+- **Planos** editados no painel do gestor (tabela `planos`; na primeira execução vêm de `src/planos.js` ou de `PLANOS_JSON`).
+  A diferença entre eles é o limite de veículos e de usuários; um plano pode ser "sob consulta" (sem Pix, só WhatsApp).
+- **Fim do teste / assinatura vencida**: a API responde `402` e o sistema leva para `/planos.html`. Só ficam liberados ver a situação e pagar.
+  Os dados continuam guardados.
+- **Pagamento** (mesma lógica do LeandroLoc): Pix pelo Asaas, 1 mês por cobrança. O servidor confere o código Pix (CRC, valor e nome do recebedor)
+  antes de mostrar o QR Code. A liberação só acontece depois de consultar a cobrança na API do Asaas (o webhook é só o aviso), uma única vez
+  mesmo com avisos repetidos, e soma 1 mês ao maior entre hoje e o vencimento atual.
+- **Conta do dono**: os dados que já existiam e o usuário `admin` ficam na conta interna "MG-TRACK", que não vence e não paga.
+
+### Painel do gestor
+
+Grupo **Painel do Gestor** no menu do sistema, visível só para usuários da conta do dono com acesso de gestor
+(o `admin` já tem; `ADMIN_RESET=1` também devolve esse acesso). Mesmas funções do painel da plataforma do LeandroLoc:
+
+| Página | O que faz |
+|---|---|
+| Empresas clientes | Resumo (ativas, receita recorrente, em teste, vencendo, vencidas, bloqueadas), filtros, criar empresa com o primeiro administrador, editar plano/vencimento/limites, renovar 1–12 meses, bloquear/liberar, excluir com todos os dados (digitando o nome) e gerenciar usuários (criar, redefinir senha, ativar/desativar, excluir) |
+| Planos | Criar, editar, ocultar e excluir os planos do site |
+| Pagamentos | Chave de API e ambiente do Asaas (campo na tela), ligar/desligar o Pix, testar conexão, configurar o webhook automaticamente, reiniciar o recebedor, cobranças geradas e registro de segurança |
+| Termo de uso / Aceites | Editar o termo (correção ou nova versão, que obriga todos os usuários das empresas a aceitar de novo) e ver os aceites com data, IP e navegador |
+| Textos / Cores e imagens do site | Textos da página inicial, cores e logo/imagem principal |
+| Administradores | Quem acessa o painel (criar, dar acesso a um usuário da sua conta, desativar, remover) |
+| Configurações | Contato de suporte, WhatsApp, cadastro aberto/fechado e dias de teste |
+
+O financeiro do gestor é o próprio financeiro do MG-TRACK na conta do dono. Vídeo aulas e novidades globais do LeandroLoc não foram trazidas.
+As configurações do painel valem sobre as variáveis `DIAS_TESTE`, `CADASTRO_ABERTO`, `WHATSAPP_SUPORTE` e `SUPORTE_CONTATO` (que ficam como valor inicial).
+
+**Configuração do Asaas** (pode ser a mesma conta do LeandroLoc), igual ao LeandroLoc, pela tela:
+
+1. Entre como gestor e abra **Painel do Gestor → Pagamentos**.
+2. Escolha o ambiente, cole a **chave de API** (Asaas → Integrações → Chaves de API), marque **Pagamento online ativo** e salve
+   (pede a sua senha). A chave é conferida no Asaas e guardada cifrada; nunca volta para o navegador.
+3. Com o site publicado, clique em **Configurar webhook automaticamente**. Isso cria no Asaas um webhook **novo**
+   (`/api/asaas/webhook`, com token gerado aqui) e não altera o webhook do LeandroLoc.
+   As cobranças usam a referência `mgtrack:fatura:N`, então cada sistema ignora as cobranças do outro.
+4. Sem o webhook o pagamento também é liberado: a tela do Pix consulta a cobrança a cada 5 segundos.
+
+A chave é cifrada com `ASAAS_SECRET` (opcional) ou, sem ela, com a `DATABASE_URL`. Produção exige um desses com 32+ caracteres
+(na Vercel com Neon/Supabase conectado isso já acontece). Se o valor mudar, informe a chave de novo.
+
+### Isolamento entre contas (para quem mexe no código)
+
+Todas as tabelas de dados têm `conta_id`. Toda requisição com login roda num contexto com a conta da sessão (`src/db.js`):
+
+- **Leituras**: cada tabela citada na SQL é trocada por uma CTE de mesmo nome filtrada pela conta, então as consultas continuam escritas normalmente.
+  Como a CTE não tem chave primária, o `GROUP BY` precisa listar todas as colunas não agregadas (`GROUP BY v.id, v.placa`).
+- **Gravações** (`INSERT`/`UPDATE`/`DELETE`) numa tabela de dados precisam citar `conta_id`, senão são bloqueadas. Use `insert`/`update` de `src/crud.js`, que já fazem isso.
+- Login, cadastro, webhook, integração dos rastreadores e sincronização do Traccar rodam como sistema (`querySistema` / `comoSistema`).
+- O IMEI e o login são únicos em todo o sistema.
 
 ## Integração com rastreadores
 
@@ -96,15 +161,24 @@ Content-Type: application/json
 ```
 api/index.js         Função serverless da Vercel (atende /api/*)
 server.js            Servidor local
-src/app.js           App Express: sessão (cookie httpOnly, scrypt), rotas
-src/db.js            Conexão Postgres/PGlite, migração automática e usuário inicial
+src/app.js           App Express: sessão (cookie httpOnly, scrypt), bloqueio por vencimento, rotas
+src/db.js            Conexão Postgres/PGlite, migração automática, isolamento por conta e usuário inicial
+src/sessao.js        Sessões e situação da conta (teste, vencida, suspensa)
+src/assinatura.js    Site público, cadastro, assinatura, pagamento Pix e webhook do Asaas
+src/asaas.js         Cliente do Asaas e liberação do acesso após o pagamento
+src/pix.js           Conferência do Pix copia e cola e geração do QR Code
+src/planos.js        Planos de assinatura (tabela planos e planos iniciais)
+src/termos.js        Texto inicial do Termo de Uso
+src/gestor.js        API do painel do gestor (/api/gestor/*)
+src/plataforma.js    Configurações e Termo de Uso salvos no painel
+src/site.js          Textos, cores e imagens do site público
 src/schema.js        Esquema único das entidades → tabelas, API e formulários
 src/crud.js          API REST genérica, regras de negócio e ações
 src/dashboard.js     Dashboards, header e monitoramento
 src/reports.js       Relatórios
 src/integration.js   API para os rastreadores e eventos do Traccar
 src/traccar.js       Cliente do Traccar: posições, comandos e dispositivos
-public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel)
+public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel): app.html (sistema) e site público
 ```
 
 Para incluir um campo ou módulo, edite `src/schema.js`. A coluna é criada sozinha no próximo acesso.
@@ -113,3 +187,4 @@ Para incluir um campo ou módulo, edite `src/schema.js`. A coluna é criada sozi
 
 - Aplicar as permissões por grupo (hoje o cadastro existe, mas todos os usuários veem tudo).
 - Integrar os gateways de verdade: boleto/Pix, NFS-e da prefeitura, Serasa, SMS, WhatsApp e push. Hoje eles só ficam registrados no sistema.
+- Preencher os campos entre colchetes do Termo de Uso e revisar os preços dos planos (Painel do Gestor).

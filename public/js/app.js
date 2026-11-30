@@ -3,6 +3,8 @@ const DEFAULT_ROUTE = '/dashboard-gestao/';
 
 async function boot() {
   try { App.user = await api('/me'); } catch { return renderLogin(); }
+  if (App.user.conta?.bloqueio) { location.href = '/planos.html'; return; }
+  if (App.user.termos_pendentes && !await aceitarTermos()) return;
   [App.meta, App.reports] = await Promise.all([api('/meta'), api('/reports')]);
   renderLayout();
   await refreshHeader();
@@ -25,9 +27,10 @@ function renderLogin() {
     <div class="brand"><div class="logo-mark" style="color:#2B3643;justify-content:center"><i class="fa fa-location-crosshairs"></i> MG-TRACK</div>
     <small class="text-muted">Rastreamento Veicular</small></div>
     <h3>Acesse sua conta</h3>
-    <div class="form-group"><label class="lb">Usuário</label><input class="input" name="login" autocomplete="username" required autofocus></div>
+    <div class="form-group"><label class="lb">Usuário ou e-mail</label><input class="input" name="login" autocomplete="username" required autofocus></div>
     <div class="form-group"><label class="lb">Senha</label><input class="input" type="password" name="senha" autocomplete="current-password" required></div>
-    <button class="btn btn-primary btn-block"><i class="fa fa-right-to-bracket"></i> Entrar</button></form></div>`;
+    <button class="btn btn-primary btn-block"><i class="fa fa-right-to-bracket"></i> Entrar</button>
+    <p class="login-links">Ainda não tem conta? <a href="/cadastro.html">Teste grátis</a> · <a href="/">Conheça o MG-TRACK</a></p></form></div>`;
   $('[data-login]').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, btn = $('button', f);
@@ -39,7 +42,7 @@ function renderLogin() {
 
 function menuHTML() {
   const badge = m => m.isNew ? '<span class="new-badge">novo</span>' : '';
-  return MENU.map((m, i) => m.c
+  return MENU.map((m, i) => m.g && !App.user?.gestor ? '' : m.c
     ? `<li data-group="${i}"><a href="javascript:void 0" data-toggle><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}<i class="fa fa-angle-right arrow"></i></a>
         <ul>${m.c.map(c => `<li><a href="#${c.r}" data-r="${esc(c.r)}">${esc(c.t)}${c.isNew ? ' <span class="new-badge" style="margin-left:4px">novo</span>' : ''}</a></li>`).join('')}</ul></li>`
     : `<li data-single="${esc(m.r)}"><a href="#${m.r}" data-r="${esc(m.r)}"><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}</a></li>`).join('');
@@ -52,6 +55,7 @@ function renderLayout() {
       <div class="logo"><a href="#${DEFAULT_ROUTE}" class="logo-mark" style="text-decoration:none"><i class="fa fa-location-crosshairs"></i> MG-TRACK <small>Rastreamento</small></a>
         <button class="btn-toggle" data-sidebar title="Recolher menu"><i class="fa fa-bars"></i></button></div>
       <div class="top-menu">
+        ${avisoTeste()}
         <a class="top-icon" href="#/atendimentos/" title="Atendimentos pendentes"><i class="fa fa-phone"></i><span class="badge" data-b="atendimentos" hidden></span></a>
         <a class="top-icon hide-xs" href="#/financeiro/rel-inadimplentes" title="Contas vencidas"><i class="fa fa-dollar-sign"></i><span class="badge red" data-b="vencidas" hidden></span></a>
         <div style="position:relative;height:100%"><button class="top-icon" data-dd="notif" title="Notificações"><i class="fa fa-bell"></i><span class="badge" data-b="notificacoes" hidden></span></button>
@@ -60,6 +64,7 @@ function renderLayout() {
         <div class="user-menu" data-dd="user"><div class="avatar" data-avatar></div><span class="uname" data-uname></span><i class="fa fa-angle-down"></i>
           <div class="dropdown" data-menu="user">
             <a href="#/minha-conta/"><i class="fa fa-user"></i> Minha Conta</a>
+            ${App.user?.conta?.interna ? '' : '<a href="/planos.html"><i class="fa fa-credit-card"></i> Minha assinatura</a>'}
             <a href="#/new/settings/notifications/sms"><i class="fa fa-gear"></i> Configurações</a>
             <a href="javascript:void 0" data-logout><i class="fa fa-right-from-bracket"></i> Sair</a>
           </div></div>
@@ -103,6 +108,38 @@ function renderLayout() {
   headerTimer = setInterval(() => { if (App.user) refreshHeader(); }, 30000);
 }
 
+// Nova versão do Termo de Uso publicada pelo gestor: o usuário precisa ler e aceitar para continuar
+async function aceitarTermos() {
+  let t;
+  try { t = await (await fetch('/api/termos')).json(); } catch { return toast('Não foi possível carregar o Termo de Uso.', true), false; }
+  runCleanup();
+  document.body.className = '';
+  $('#root').innerHTML = `<div class="login-wrap"><div class="login-box" style="max-width:760px">
+    <h3>Termo de Uso atualizado (versão ${t.versao})</h3>
+    <p class="text-muted">Para continuar usando o MG-TRACK, leia e aceite a nova versão do Termo de Uso.</p>
+    <div style="white-space:pre-wrap;max-height:55vh;overflow:auto;border:1px solid #E7ECF1;padding:14px;font-size:13px;line-height:1.55">${esc(t.texto)}</div>
+    <label class="check" style="margin:14px 0"><input type="checkbox" data-li> Li e aceito o Termo de Uso</label>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-outline" data-sair>Sair</button><button class="btn btn-primary" data-aceito disabled>Aceitar e continuar</button></div>
+  </div></div>`;
+  $('[data-li]').onchange = e => { $('[data-aceito]').disabled = !e.target.checked; };
+  $('[data-sair]').onclick = async () => { try { await api('/logout', { method: 'POST' }); } catch { /* ignora */ } App.user = null; renderLogin(); };
+  $('[data-aceito]').onclick = async () => {
+    try { await api('/me/termos', { method: 'POST', body: { versao: t.versao } }); boot(); }
+    catch (e) { toast(e.message, true); }
+  };
+  return false;
+}
+
+// Aviso no topo durante o teste grátis ou perto do vencimento da assinatura (não aparece para a conta do dono)
+function avisoTeste() {
+  const c = App.user?.conta;
+  if (!c || c.interna || c.dias_restantes == null) return '';
+  if (!c.em_teste && c.dias_restantes > 5) return '';
+  const d = c.dias_restantes, quando = d <= 1 ? 'termina hoje' : `${d} dias restantes`;
+  const txt = c.em_teste ? `Teste grátis: ${quando}` : `Assinatura vence ${d <= 1 ? 'hoje' : `em ${d} dias`}`;
+  return `<a class="trial-badge ${d <= 2 ? 'urgente' : ''}" href="/planos.html" title="Ver planos e assinar"><i class="fa fa-gift"></i><span>${esc(txt)}</span><b>Assinar</b></a>`;
+}
+
 function renderHeaderUser() {
   const n = App.user?.nome || '';
   const el = $('[data-uname]'); if (el) el.textContent = n;
@@ -126,7 +163,7 @@ function route() {
   if (!App.user) return;
   let path = decodeURIComponent(location.hash.slice(1)) || DEFAULT_ROUTE;
   if (!ROUTES[path] && ROUTES[path + '/']) path += '/';
-  const r = ROUTES[path];
+  const r = ROUTES[path]?.g && !App.user.gestor ? null : ROUTES[path];
   runCleanup();
   $$('[data-nav] a.active').forEach(a => a.classList.remove('active'));
   $$('[data-nav] > li.active').forEach(a => a.classList.remove('active'));

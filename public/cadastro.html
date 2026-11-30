@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Criar conta — MG-TRACK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="/api/site/tema.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="cadastro-pagina">
+  <aside class="cadastro-lado">
+    <div>
+      <a href="/" class="marca" aria-label="Voltar para o site">
+        <img src="img/favicon.svg" alt="" width="34" height="34">
+        <span class="marca-nome">MG-<b>TRACK</b><small>Rastreamento</small></span>
+      </a>
+      <h1>Comece seu teste grátis de <span data-dias>7</span> dias</h1>
+      <p>Crie a conta da sua empresa em menos de um minuto e já entre no sistema.</p>
+      <ul class="lista-check some-mobile" style="color:#e5e5e5">
+        <li>Sem cartão de crédito</li>
+        <li>Sem fidelidade, cancele quando quiser</li>
+        <li>Todas as funções liberadas durante o teste: monitoramento, equipamentos, financeiro, ordens de serviço e relatórios</li>
+        <li>Os dados da sua empresa são só seus</li>
+      </ul>
+    </div>
+    <p class="some-mobile" style="font-size:14px;color:#8a8a8a">Já tem conta? <a href="app.html" style="color:#fff">Entrar</a></p>
+  </aside>
+
+  <main class="cadastro-form">
+    <form id="form" novalidate>
+      <h2>Criar conta</h2>
+      <p class="muted">Preencha os dados abaixo. Você será o administrador da conta.</p>
+      <div class="info-teste">🎁 Durante <strong><span data-dias>7</span> dias</strong> você usa o plano mais completo, com todas as funções e sem limites. Não precisa escolher plano agora: no fim do teste você escolhe o que fizer mais sentido e paga com Pix.</div>
+      <div id="fechado" class="msg-erro" hidden></div>
+
+      <div class="campos">
+        <div class="secao-form">Sua empresa</div>
+        <div class="campo inteiro"><label for="empresa_nome">Nome da empresa *</label><input id="empresa_nome" name="empresa_nome" required autocomplete="organization"></div>
+        <div class="campo"><label for="documento">CNPJ ou CPF</label><input id="documento" name="documento" inputmode="numeric"></div>
+        <div class="campo"><label for="cidade">Cidade/UF</label><input id="cidade" name="cidade" autocomplete="address-level2"></div>
+
+        <div class="secao-form">Seus dados de acesso</div>
+        <div class="campo"><label for="responsavel">Seu nome *</label><input id="responsavel" name="responsavel" required autocomplete="name"></div>
+        <div class="campo"><label for="telefone">WhatsApp *</label><input id="telefone" name="telefone" required inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999"></div>
+        <div class="campo inteiro"><label for="email">E-mail (será o seu login) *</label><input id="email" name="email" type="email" required autocomplete="email"></div>
+        <div class="campo"><label for="senha">Senha *</label><input id="senha" name="senha" type="password" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></div>
+        <div class="campo"><label for="senha2">Confirmar senha *</label><input id="senha2" name="senha2" type="password" required autocomplete="new-password"></div>
+      </div>
+
+      <div class="isca" aria-hidden="true"><label>Não preencha<input name="site" tabindex="-1" autocomplete="off"></label></div>
+
+      <label class="aceite"><input type="checkbox" id="aceite"> <span>Li e aceito o <a href="termos.html" target="_blank" rel="noopener">Termo de Uso e Privacidade</a> (versão <span id="versao">1</span>).</span></label>
+
+      <button class="bt bt-destaque bt-bloco" id="enviar" type="submit">Criar conta e entrar</button>
+      <p class="msg-erro" id="erro" role="alert"></p>
+      <p class="ja-tem">Já tem conta? <a href="app.html">Entrar</a></p>
+    </form>
+  </main>
+</div>
+
+<script src="js/pagina-cadastro.js"></script>
+</body>
+</html>

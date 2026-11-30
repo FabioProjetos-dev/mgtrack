@@ -1,5 +1,7 @@
 // API de integração para o servidor de comunicação dos rastreadores (GT06, Suntech, Teltonika...).
 // Autenticação: header "Authorization: Bearer <INTEGRATION_TOKEN>".
+// Roda como sistema (fora do contexto de conta): o IMEI é único no sistema e define a conta do veículo;
+// os eventos gravados recebem o conta_id do veículo.
 const express = require('express');
 const crypto = require('crypto');
 const { query, one, now, toBrt } = require('./db');
@@ -43,7 +45,7 @@ async function confirmCommand(c, status, resposta) {
   if (status === 'Confirmado' && ['Bloquear', 'Desbloquear'].includes(c.comando)) {
     const b = c.comando === 'Bloquear' ? 1 : 0;
     await update('veiculos', c.veiculo_id, b ? { bloqueado: 1, velocidade: 0 } : { bloqueado: 0 });
-    await query('INSERT INTO eventos (veiculo_id, tipo, data, descricao, tratado) VALUES (?,?,?,?,0)', [c.veiculo_id, b ? 'Bloqueio' : 'Desbloqueio', now(), `Comando #${c.id} confirmado`]);
+    await query('INSERT INTO eventos (conta_id, veiculo_id, tipo, data, descricao, tratado) VALUES (?,?,?,?,?,0)', [c.conta_id, c.veiculo_id, b ? 'Bloqueio' : 'Desbloqueio', now(), `Comando #${c.id} confirmado`]);
   }
 }
 
@@ -79,8 +81,8 @@ function makeIntegration() {
       if (num(p.odometro) !== null) upd.odometro = num(p.odometro);
       await update('veiculos', v.id, upd);
 
-      const evento = (tipo, descricao) => query('INSERT INTO eventos (veiculo_id, tipo, data, velocidade, lat, lng, descricao, tratado) VALUES (?,?,?,?,?,?,?,0)',
-        [v.id, tipo, data, vel, lat, lng, descricao ?? null]);
+      const evento = (tipo, descricao) => query('INSERT INTO eventos (conta_id, veiculo_id, tipo, data, velocidade, lat, lng, descricao, tratado) VALUES (?,?,?,?,?,?,?,?,0)',
+        [v.conta_id, v.id, tipo, data, vel, lat, lng, descricao ?? null]);
       if (p.evento && TIPOS_EVENTO.includes(p.evento)) await evento(p.evento, p.descricao);
       if (p.ignicao !== undefined && (p.ignicao ? 1 : 0) !== (v.ignicao ? 1 : 0)) await evento(p.ignicao ? 'Ignição ligada' : 'Ignição desligada');
       if (vel !== null && v.limite_velocidade && vel > v.limite_velocidade) await evento('Excesso de velocidade', `Velocidade ${vel} km/h - limite ${v.limite_velocidade} km/h`);
@@ -113,8 +115,8 @@ function makeIntegration() {
 
     const data = toBrt(event.eventTime) || now();
     const vel = pos?.speed != null ? Math.round(pos.speed * traccar.KNOT * 10) / 10 : null;
-    const evento = (tipo, descricao) => query('INSERT INTO eventos (veiculo_id, tipo, data, velocidade, lat, lng, descricao, tratado) VALUES (?,?,?,?,?,?,?,0)',
-      [v.id, tipo, data, vel, pos?.latitude ?? null, pos?.longitude ?? null, descricao ?? null]);
+    const evento = (tipo, descricao) => query('INSERT INTO eventos (conta_id, veiculo_id, tipo, data, velocidade, lat, lng, descricao, tratado) VALUES (?,?,?,?,?,?,?,?,0)',
+      [v.conta_id, v.id, tipo, data, vel, pos?.latitude ?? null, pos?.longitude ?? null, descricao ?? null]);
 
     switch (event.type) {
       case 'ignitionOn': await evento('Ignição ligada'); break;

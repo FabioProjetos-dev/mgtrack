@@ -1,6 +1,6 @@
 const express = require('express');
 const { E } = require('./schema');
-const { query, one, hashPassword, now, today, nowDate, fmtDate, NOW } = require('./db');
+const { query, one, oneSistema, hashPassword, now, today, nowDate, fmtDate, NOW, contaAtual, TENANT } = require('./db');
 const traccar = require('./traccar');
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -54,7 +54,10 @@ function coerce(ent, body, isNew) {
   return out;
 }
 
+// Dentro de uma requisição o registro é sempre gravado na conta da sessão (nunca vem do navegador)
 async function insert(table, data) {
+  const conta = contaAtual();
+  if (conta && TENANT.has(table)) data = { ...data, conta_id: conta };
   const keys = Object.keys(data);
   const r = await one(`INSERT INTO ${table} (${keys.map(k => `"${k}"`).join(',')}) VALUES (${keys.map(() => '?').join(',')}) RETURNING id`, keys.map(k => data[k]));
   return r.id;
@@ -62,13 +65,38 @@ async function insert(table, data) {
 async function update(table, id, data) {
   const keys = Object.keys(data);
   if (!keys.length) return;
-  await query(`UPDATE ${table} SET ${keys.map(k => `"${k}" = ?`).join(', ')}, updated_at = ${NOW} WHERE id = ?`, [...keys.map(k => data[k]), id]);
+  const conta = contaAtual();
+  await query(`UPDATE ${table} SET ${keys.map(k => `"${k}" = ?`).join(', ')}, updated_at = ${NOW} WHERE id = ?${conta ? ' AND conta_id = ?' : ''}`,
+    [...keys.map(k => data[k]), id, ...(conta ? [conta] : [])]);
 }
 const raw = (table, id) => one(`SELECT * FROM ${table} WHERE id = ?`, [id]);
 
 async function log(user, acao, entidade, id, detalhes) {
-  await query('INSERT INTO logs (data, usuario, acao, entidade, registro_id, detalhes) VALUES (?,?,?,?,?,?)',
-    [now(), user?.nome || 'sistema', acao, entidade, id ?? null, detalhes == null ? null : String(detalhes).slice(0, 200)]);
+  const conta = contaAtual() ?? user?.conta_id;
+  if (!conta) return;
+  await query('INSERT INTO logs (conta_id, data, usuario, acao, entidade, registro_id, detalhes) VALUES (?,?,?,?,?,?,?)',
+    [conta, now(), user?.nome || 'sistema', acao, entidade, id ?? null, detalhes == null ? null : String(detalhes).slice(0, 200)]);
+}
+
+// Campos de referência só podem apontar para registros da própria conta (a consulta já é filtrada pela conta)
+async function checarRefs(ent, data) {
+  for (const f of ent.fields) {
+    if (f.type !== 'ref' || data[f.name] == null) continue;
+    if (!await one(`SELECT 1 x FROM ${f.ref} WHERE id = ?`, [data[f.name]])) throw new HttpError(400, `${f.label}: registro não encontrado`);
+  }
+}
+
+// Regras de cadastro: login único em todo o sistema e limites do plano contratado
+async function checarCadastro(req, ent, data, id = null) {
+  if (ent.key === 'usuarios' && data.login !== undefined) {
+    data.login = String(data.login || '').trim();
+    if (await oneSistema('SELECT 1 x FROM usuarios WHERE lower(login) = lower(?) AND id <> ?', [data.login, id || 0]))
+      throw new HttpError(400, 'Este login já está em uso. Escolha outro.');
+  }
+  if (id) return;
+  const limite = { veiculos: req.user?.limite_veiculos, usuarios: req.user?.limite_usuarios }[ent.key];
+  if (limite && (await one(`SELECT COUNT(*) n FROM ${ent.key}`)).n >= limite)
+    throw new HttpError(403, `O seu plano permite até ${limite} ${ent.plural.toLowerCase()}. Mude de plano em "Minha assinatura" para cadastrar mais.`);
 }
 
 // Falha no Traccar não impede salvar o cadastro (o aparelho pode ser ajustado depois no próprio Traccar)
@@ -94,7 +122,7 @@ const hooks = {
       }
     } else if (row.equipamento_id && nome.startsWith('retirada')) {
       await update('equipamentos', row.equipamento_id, { status: 'Retirado', estoque_id: row.estoque_id || null });
-      if (row.veiculo_id) await query('UPDATE veiculos SET equipamento_id = NULL WHERE id = ? AND equipamento_id = ?', [row.veiculo_id, row.equipamento_id]);
+      if (row.veiculo_id) await query('UPDATE veiculos SET equipamento_id = NULL WHERE id = ? AND equipamento_id = ? AND conta_id = ?', [row.veiculo_id, row.equipamento_id, row.conta_id]);
     }
   },
   async transferencias(row, isNew) {
@@ -234,6 +262,8 @@ function makeCrud() {
     const ent = entity(req.params.ent);
     if (ent.readonly) throw new HttpError(403, 'Módulo somente leitura');
     const data = coerce(ent, req.body || {}, true);
+    await checarRefs(ent, data);
+    await checarCadastro(req, ent, data);
     const id = await insert(ent.key, data);
     await hooks[ent.key]?.call(req, await raw(ent.key, id), true);
     await log(req.user, 'Inclusão', ent.plural, id, data[ent.title]);
@@ -245,7 +275,10 @@ function makeCrud() {
     if (ent.readonly) throw new HttpError(403, 'Módulo somente leitura');
     const id = idParam(req.params.id);
     if (!await raw(ent.key, id)) throw new HttpError(404, 'Registro não encontrado');
-    await update(ent.key, id, coerce(ent, req.body || {}, false));
+    const data = coerce(ent, req.body || {}, false);
+    await checarRefs(ent, data);
+    await checarCadastro(req, ent, data, id);
+    await update(ent.key, id, data);
     const after = await raw(ent.key, id);
     await hooks[ent.key]?.call(req, after, false);
     await log(req.user, 'Alteração', ent.plural, id, after[ent.title]);
@@ -259,7 +292,7 @@ function makeCrud() {
     if (ent.key === 'usuarios' && id === req.user.id) throw new HttpError(400, 'Você não pode excluir o próprio usuário');
     const before = await raw(ent.key, id);
     if (!before) throw new HttpError(404, 'Registro não encontrado');
-    await query(`DELETE FROM ${ent.key} WHERE id = ?`, [id]);
+    await query(`DELETE FROM ${ent.key} WHERE id = ? AND conta_id = ?`, [id, before.conta_id]);
     if (ent.key === 'usuarios') await query('DELETE FROM sessoes WHERE usuario_id = ?', [id]);
     await log(req.user, 'Exclusão', ent.plural, id, before[ent.title]);
     res.json({ ok: true });

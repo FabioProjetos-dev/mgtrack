@@ -5,7 +5,7 @@
 //    para /api/integracao/traccar/eventos (ver integration.js).
 //  - Comandos: enviados na hora pela API do Traccar (POST /api/commands/send).
 // Variáveis: TRACCAR_URL (ex.: http://IP:8082) e TRACCAR_TOKEN (gerado em Traccar → Configurações → Preferências → Token).
-const { query, one, now, toBrt } = require('./db');
+const { query, one, now, toBrt, comoSistema } = require('./db');
 
 const KNOT = 1.852;
 const enabled = () => !!(process.env.TRACCAR_URL && process.env.TRACCAR_TOKEN);
@@ -69,7 +69,8 @@ async function doSync() {
 // Sincroniza se a última sincronização tiver mais de 15 s (nunca lança erro; falhas ficam em state.erro)
 function syncIfStale() {
   if (!enabled() || Date.now() - state.last < SYNC_MS) return Promise.resolve();
-  return (state.running ||= doSync().finally(() => { state.running = null; }));
+  // A sincronização atualiza os veículos de todas as contas (casamento por IMEI): roda como sistema
+  return (state.running ||= comoSistema(() => doSync()).finally(() => { state.running = null; }));
 }
 
 // ── Aparelhos: cria/atualiza o dispositivo no Traccar a partir do cadastro do MG-TRACK

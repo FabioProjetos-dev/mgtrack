@@ -1,6 +1,18 @@
 // Menu lateral completo — rotas conforme mg-track-sistema.md §3.
 // e = entidade (CRUD), f = filtro fixo, p = página especial, rep = relatório
 const MENU = [
+  // Painel do gestor (dono do MG-TRACK): só aparece para quem tem acesso de gestor (g = rota restrita)
+  { t: 'Painel do Gestor', i: 'fa-user-tie', g: true, c: [
+    { t: 'Empresas clientes', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
+    { t: 'Planos', r: '/gestor/planos/', p: 'gPlanos', g: true },
+    { t: 'Pagamentos', r: '/gestor/pagamentos/', p: 'gPagamentos', g: true },
+    { t: 'Aceites do termo', r: '/gestor/aceites/', p: 'gAceites', g: true },
+    { t: 'Termo de uso', r: '/gestor/termo/', p: 'gTermo', g: true },
+    { t: 'Textos do site', r: '/gestor/site-textos/', p: 'gSiteTextos', g: true },
+    { t: 'Cores e imagens do site', r: '/gestor/site-visual/', p: 'gSiteVisual', g: true },
+    { t: 'Administradores', r: '/gestor/administradores/', p: 'gAdministradores', g: true },
+    { t: 'Configurações', r: '/gestor/config/', p: 'gConfig', g: true },
+  ] },
   { t: 'Dashboard de Gestão', i: 'fa-gauge-high', r: '/dashboard-gestao/', p: 'dashGestao' },
   { t: 'Dashboard Financeiro', i: 'fa-chart-line', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
   { t: 'Pessoas', i: 'fa-users', c: [

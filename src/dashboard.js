@@ -59,7 +59,7 @@ function makeDashboard() {
     // Saúde dos equipamentos
     const [excesso, travados, antiga] = await Promise.all([
       query(`SELECT v.id, v.placa, COUNT(e.id) posicoes FROM veiculos v JOIN eventos e ON e.veiculo_id = v.id
-        WHERE e.data::date = ${TODAY} GROUP BY v.id HAVING COUNT(e.id) >= 4 ORDER BY 3 DESC LIMIT 20`),
+        WHERE e.data::date = ${TODAY} GROUP BY v.id, v.placa HAVING COUNT(e.id) >= 4 ORDER BY 3 DESC LIMIT 20`),
       query(`SELECT v.id, v.placa, v.ultima_posicao, v.ultima_conexao FROM veiculos v WHERE v.status='Ativo'
         AND ${HORAS} <= 1 AND ${HORAS_POS} > 6 LIMIT 20`),
       query(`SELECT v.id, v.placa, v.ultima_posicao, v.ultima_conexao FROM veiculos v WHERE v.status='Ativo'
@@ -92,7 +92,7 @@ function makeDashboard() {
       query(`SELECT COALESCE(c.nome,'Sem categoria') nome, SUM(p.valor) s FROM contas_pagar p LEFT JOIN categorias_financeiras c ON c.id = p.categoria_id
         WHERE to_char(p.vencimento,'YYYY-MM') = ? AND p.status != 'Cancelado' GROUP BY 1 ORDER BY 2 DESC`, [mes]),
       query(`SELECT p.id, p.nome, COUNT(r.id) qtd, SUM(r.valor) total, MIN(r.vencimento) desde FROM contas_receber r
-        JOIN pessoas p ON p.id = r.pessoa_id WHERE r.status='Aberto' AND r.vencimento < ${TODAY} GROUP BY p.id ORDER BY total DESC LIMIT 10`),
+        JOIN pessoas p ON p.id = r.pessoa_id WHERE r.status='Aberto' AND r.vencimento < ${TODAY} GROUP BY p.id, p.nome ORDER BY total DESC LIMIT 10`),
       query(`SELECT 'Receber' tipo, descricao, valor, vencimento FROM contas_receber WHERE status='Aberto' AND vencimento >= ${TODAY}
         UNION ALL SELECT 'Pagar', descricao, valor, vencimento FROM contas_pagar WHERE status='Aberto' AND vencimento >= ${TODAY} ORDER BY vencimento LIMIT 12`),
     ]);

@@ -4,6 +4,8 @@ const { CONN, HORAS } = require('./dashboard');
 const { HttpError } = require('./crud');
 
 // Cada relatório: título, colunas [chave, rótulo, tipo], se usa período e a consulta (async).
+// Atenção: as consultas rodam no contexto da conta (tabelas viram CTEs filtradas, ver db.js), então o
+// GROUP BY precisa listar todas as colunas não agregadas (GROUP BY v.id sozinho não libera v.placa).
 // tipos: text | date | datetime | money | number | bool | km
 const like = q => `%${q || ''}%`;
 const R2 = x => `ROUND((${x})::numeric, 2)`, R1 = x => `ROUND((${x})::numeric, 1)`;
@@ -34,13 +36,13 @@ const REPORTS = {
     run: ({ de, ate, q }) => query(`SELECT v.placa, COALESCE(m.nome,'Não identificado') motorista, COUNT(*) viagens, ${R1('SUM(t.km)')} km,
       ${R1(`SUM(${HRS('t.fim', 't.inicio')})`)} horas, MAX(t.vel_max) vel_max FROM viagens t JOIN veiculos v ON v.id = t.veiculo_id
       LEFT JOIN motoristas m ON m.id = t.motorista_id WHERE ${PER('t.inicio')} AND (v.placa ILIKE ? OR COALESCE(m.nome,'') ILIKE ?)
-      GROUP BY v.id, m.id ORDER BY km DESC NULLS LAST`, [de, ate, like(q), like(q)]) },
+      GROUP BY v.id, v.placa, m.id, m.nome ORDER BY km DESC NULLS LAST`, [de, ate, like(q), like(q)]) },
   'km-dia': { title: 'Estatísticas por veículo', periodo: true,
     cols: [['placa','Veículo'],['cliente','Cliente'],['viagens','Viagens','number'],['km','Distância','km'],['vel_max','Vel. máx.','number'],['vel_media','Vel. média','number'],['paradas','Paradas','number'],['eventos','Eventos','number']],
     run: ({ de, ate, q }) => query(`SELECT v.placa, p.nome cliente, COUNT(t.id) viagens, ${R1('COALESCE(SUM(t.km),0)')} km, MAX(t.vel_max) vel_max, ${R1('AVG(t.vel_media)')} vel_media,
       COALESCE(SUM(t.paradas),0) paradas, (SELECT COUNT(*) FROM eventos e WHERE e.veiculo_id = v.id AND ${PER('e.data')}) eventos
       FROM veiculos v LEFT JOIN pessoas p ON p.id = v.pessoa_id LEFT JOIN viagens t ON t.veiculo_id = v.id AND ${PER('t.inicio')}
-      WHERE v.placa ILIKE ? GROUP BY v.id, p.nome ORDER BY km DESC`, [de, ate, de, ate, like(q)]) },
+      WHERE v.placa ILIKE ? GROUP BY v.id, v.placa, p.nome ORDER BY km DESC`, [de, ate, de, ate, like(q)]) },
   'estatistica-cliente': { title: 'Estatísticas por cliente', periodo: true,
     cols: [['cliente','Cliente'],['modalidade','Modalidade'],['veiculos','Veículos','number'],['online','Online','number'],['km','Km no período','km'],['contratos','Contratos ativos','number'],['mensal','Receita mensal','money']],
     run: ({ de, ate, q }) => query(`SELECT p.nome cliente, p.modalidade,
@@ -74,7 +76,7 @@ const REPORTS = {
       ${R2('k.km / NULLIF(SUM(d.litros),0)')} km_l, ${R2('SUM(d.valor) / NULLIF(k.km,0)')} custo_km
       FROM despesas d JOIN veiculos v ON v.id = d.veiculo_id
       LEFT JOIN (SELECT veiculo_id, ${R1('SUM(km)')} km FROM viagens WHERE ${PER('inicio')} GROUP BY veiculo_id) k ON k.veiculo_id = v.id
-      WHERE d.tipo='Combustível' AND ${PER('d.data')} AND v.placa ILIKE ? GROUP BY v.id, k.km ORDER BY valor DESC`, [de, ate, de, ate, like(q)]) },
+      WHERE d.tipo='Combustível' AND ${PER('d.data')} AND v.placa ILIKE ? GROUP BY v.id, v.placa, k.km ORDER BY valor DESC`, [de, ate, de, ate, like(q)]) },
   'chips-nao-utilizados': { title: 'Chips não utilizados',
     cols: [['iccid','ICCID'],['numero','Linha'],['operadora','Operadora'],['status','Status'],['data_ativacao','Ativação','date']],
     run: ({ q }) => query(`SELECT c.iccid, c.numero, o.nome operadora, c.status, c.data_ativacao FROM chips c LEFT JOIN operadoras o ON o.id = c.operadora_id
@@ -103,14 +105,14 @@ const REPORTS = {
     run: ({ de, ate, q }) => query(`SELECT c.nome consultor, COUNT(k.id) contratos, COALESCE(SUM(k.valor_mensal),0) mensal, c.comissao_pct pct,
       ${R2('COALESCE(SUM(k.valor_mensal),0) * COALESCE(c.comissao_pct,0) / 100')} comissao,
       (SELECT COALESCE(SUM(valor),0) FROM comissoes m WHERE m.consultor_id = c.id AND m.status='Pendente') pendente
-      FROM consultores c LEFT JOIN contratos k ON k.consultor_id = c.id AND ${PER('k.data_inicio')} WHERE c.nome ILIKE ? GROUP BY c.id ORDER BY mensal DESC`, [de, ate, like(q)]) },
+      FROM consultores c LEFT JOIN contratos k ON k.consultor_id = c.id AND ${PER('k.data_inicio')} WHERE c.nome ILIKE ? GROUP BY c.id, c.nome, c.comissao_pct ORDER BY mensal DESC`, [de, ate, like(q)]) },
   'jornada-motorista': { title: 'Relatório jornada de motorista', periodo: true,
     cols: [['dia','Dia','date'],['motorista','Motorista'],['inicio','Início da jornada','datetime'],['fim','Fim da jornada','datetime'],['direcao','Horas de direção','number'],['km','Km','km'],['alerta','Situação']],
     run: ({ de, ate, q }) => query(`SELECT t.inicio::date dia, m.nome motorista, MIN(t.inicio) inicio, MAX(t.fim) fim,
       ${R2(`SUM(${HRS('t.fim', 't.inicio')})`)} direcao, ${R1('SUM(t.km)')} km,
       CASE WHEN SUM(${HRS('t.fim', 't.inicio')}) > 10 THEN 'Excedeu 10h' ELSE 'Regular' END alerta
       FROM viagens t JOIN motoristas m ON m.id = t.motorista_id WHERE ${PER('t.inicio')} AND m.nome ILIKE ?
-      GROUP BY 1, m.id ORDER BY 1 DESC, motorista`, [de, ate, like(q)]) },
+      GROUP BY 1, m.id, m.nome ORDER BY 1 DESC, motorista`, [de, ate, like(q)]) },
   'tratativas': { title: 'Relatório de tratativas', periodo: true,
     cols: [['data','Data/hora','datetime'],['placa','Veículo'],['tipo','Evento'],['tratativa','Tratativa'],['tratado_em','Tratado em','datetime']],
     run: ({ de, ate, q }) => query(`SELECT e.data, v.placa, e.tipo, e.tratativa, e.updated_at tratado_em FROM eventos e LEFT JOIN veiculos v ON v.id = e.veiculo_id
@@ -133,7 +135,7 @@ const REPORTS = {
     cols: [['cliente','Cliente'],['telefone','Telefone'],['qtd','Títulos vencidos','number'],['total','Valor em aberto','money'],['desde','Vencido desde','date'],['dias','Dias de atraso','number']],
     run: ({ q }) => query(`SELECT p.nome cliente, p.telefone, COUNT(r.id) qtd, SUM(r.valor) total, MIN(r.vencimento) desde,
       ${TODAY} - MIN(r.vencimento) dias FROM contas_receber r JOIN pessoas p ON p.id = r.pessoa_id
-      WHERE r.status='Aberto' AND r.vencimento < ${TODAY} AND p.nome ILIKE ? GROUP BY p.id ORDER BY total DESC`, [like(q)]) },
+      WHERE r.status='Aberto' AND r.vencimento < ${TODAY} AND p.nome ILIKE ? GROUP BY p.id, p.nome, p.telefone ORDER BY total DESC`, [like(q)]) },
   'faturamento': { title: 'Relatório de faturamento', periodo: true,
     cols: [['mes','Mês'],['titulos','Títulos','number'],['faturado','Faturado','money'],['recebido','Recebido','money'],['aberto','Em aberto','money']],
     run: ({ de, ate }) => query(`SELECT to_char(vencimento,'MM/YYYY') mes, COUNT(*) titulos, SUM(valor) faturado,
