@@ -1,18 +1,6 @@
-// Menu lateral completo — rotas conforme mg-track-sistema.md §3.
+// Menu lateral do usuário comum (empresas clientes) — rotas conforme mg-track-sistema.md §3.
 // e = entidade (CRUD), f = filtro fixo, p = página especial, rep = relatório
 const MENU = [
-  // Painel do gestor (dono do MG-TRACK): só aparece para quem tem acesso de gestor (g = rota restrita)
-  { t: 'Painel do Gestor', i: 'fa-user-tie', g: true, c: [
-    { t: 'Empresas clientes', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
-    { t: 'Planos', r: '/gestor/planos/', p: 'gPlanos', g: true },
-    { t: 'Pagamentos', r: '/gestor/pagamentos/', p: 'gPagamentos', g: true },
-    { t: 'Aceites do termo', r: '/gestor/aceites/', p: 'gAceites', g: true },
-    { t: 'Termo de uso', r: '/gestor/termo/', p: 'gTermo', g: true },
-    { t: 'Textos do site', r: '/gestor/site-textos/', p: 'gSiteTextos', g: true },
-    { t: 'Cores e imagens do site', r: '/gestor/site-visual/', p: 'gSiteVisual', g: true },
-    { t: 'Administradores', r: '/gestor/administradores/', p: 'gAdministradores', g: true },
-    { t: 'Configurações', r: '/gestor/config/', p: 'gConfig', g: true },
-  ] },
   { t: 'Dashboard de Gestão', i: 'fa-gauge-high', r: '/dashboard-gestao/', p: 'dashGestao' },
   { t: 'Dashboard Financeiro', i: 'fa-chart-line', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
   { t: 'Pessoas', i: 'fa-users', c: [
@@ -181,6 +169,28 @@ const MENU = [
   { t: 'Novidades', i: 'fa-newspaper', r: '/home/novidades/', p: 'novidades' },
 ];
 
+// Menu do Painel do Gestor (dono do MG-TRACK). Quem entra com login de gestor vê SOMENTE este menu;
+// o usuário comum nunca vê nem acessa estas rotas (g = rota restrita ao gestor).
+const MENU_GESTOR = [
+  { t: 'Empresas clientes', i: 'fa-building', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
+  { t: 'Planos', i: 'fa-layer-group', r: '/gestor/planos/', p: 'gPlanos', g: true },
+  { t: 'Pagamentos', i: 'fa-qrcode', r: '/gestor/pagamentos/', p: 'gPagamentos', g: true },
+  { t: 'Equipamentos', i: 'fa-microchip', c: [
+    ...MENU.find(m => m.t === 'Equipamentos').c,
+    { t: 'Transferir para empresa', r: '/gestor/equipamentos/transferir/', p: 'gTransferirEquip', g: true },
+  ] },
+  { t: 'Termo de uso', i: 'fa-file-contract', c: [
+    { t: 'Texto do termo', r: '/gestor/termo/', p: 'gTermo', g: true },
+    { t: 'Aceites do termo', r: '/gestor/aceites/', p: 'gAceites', g: true },
+  ] },
+  { t: 'Site', i: 'fa-globe', c: [
+    { t: 'Textos do site', r: '/gestor/site-textos/', p: 'gSiteTextos', g: true },
+    { t: 'Cores e imagens do site', r: '/gestor/site-visual/', p: 'gSiteVisual', g: true },
+  ] },
+  { t: 'Administradores', i: 'fa-user-shield', r: '/gestor/administradores/', p: 'gAdministradores', g: true },
+  { t: 'Configurações', i: 'fa-gear', r: '/gestor/config/', p: 'gConfig', g: true },
+];
+
 // Rotas extras (fora do menu)
 const EXTRA_ROUTES = {
   '/minha-conta/': { t: 'Minha Conta', p: 'minhaConta' },
@@ -189,8 +199,14 @@ const EXTRA_ROUTES = {
 };
 
 const ROUTES = {};
-for (const m of MENU) {
-  if (m.r) ROUTES[m.r] = { ...m, parent: null };
-  for (const c of m.c || []) ROUTES[c.r] = { ...c, parent: m.t };
+// Rotas que o gestor pode abrir: as do seu menu + Minha Conta
+const ROTAS_GESTOR = new Set(['/minha-conta/']);
+for (const [lista, doGestor] of [[MENU, false], [MENU_GESTOR, true]]) {
+  for (const m of lista) {
+    for (const x of m.c ? m.c.map(c => ({ ...c, parent: m.t })) : [{ ...m, parent: null }]) {
+      ROUTES[x.r] = x;
+      if (doGestor) ROTAS_GESTOR.add(x.r);
+    }
+  }
 }
 Object.assign(ROUTES, EXTRA_ROUTES);

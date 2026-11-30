@@ -539,6 +539,97 @@ function makeGestor() {
       FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id LEFT JOIN contas c ON c.id = a.conta_id ORDER BY a.id DESC LIMIT 200`));
   });
 
+  /* ---------- Equipamentos: transferência para empresas clientes ---------- */
+  // Unidade disponível: está na conta do dono, com status "Em estoque" e sem veículo vinculado.
+  const DISPONIVEL = `e.conta_id = ? AND e.status = 'Em estoque'
+    AND NOT EXISTS (SELECT 1 FROM veiculos v WHERE v.conta_id = e.conta_id AND v.equipamento_id = e.id)`;
+
+  r.get('/equipamentos/estoque', async (req, res) => {
+    const dono = await contaDono();
+    const unidades = await querySistema(`SELECT e.id, e.imei, e.modelo, e.fabricante, e.numero_serie, e.chip_id, ch.iccid chip_iccid, ch.numero chip_numero,
+        es.nome estoque_nome
+      FROM equipamentos e LEFT JOIN chips ch ON ch.id = e.chip_id AND ch.conta_id = e.conta_id
+      LEFT JOIN estoques es ON es.id = e.estoque_id AND es.conta_id = e.conta_id
+      WHERE ${DISPONIVEL} ORDER BY e.modelo NULLS LAST, e.id`, [dono]);
+    // Saldo por modelo: disponível para transferir x total cadastrado na conta do dono
+    const saldo = await querySistema(`SELECT COALESCE(NULLIF(trim(e.modelo), ''), 'Sem modelo') modelo, COALESCE(NULLIF(trim(e.fabricante), ''), '') fabricante,
+        COUNT(*) FILTER (WHERE ${DISPONIVEL.replace(/e\.conta_id = \?/, 'TRUE')})::int disponivel,
+        COUNT(*) FILTER (WHERE e.status = 'Instalado')::int instalado,
+        COUNT(*)::int total
+      FROM equipamentos e WHERE e.conta_id = ?
+      GROUP BY COALESCE(NULLIF(trim(e.modelo), ''), 'Sem modelo'), COALESCE(NULLIF(trim(e.fabricante), ''), '')
+      ORDER BY 1, 2`, [dono]);
+    res.json({ saldo, unidades });
+  });
+
+  r.get('/contas/:id/estoques', async (req, res) => {
+    res.json(await querySistema(`SELECT s.id, s.nome FROM estoques s JOIN contas c ON c.id = s.conta_id AND c.interna = 0
+      WHERE s.conta_id = ? ORDER BY s.nome`, [idParam(req.params.id)]));
+  });
+
+  r.post('/equipamentos/transferir', async (req, res) => {
+    const b = req.body || {};
+    const destino = idParam(b.conta_id);
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(v => parseInt(v, 10)).filter(n => n > 0))];
+    if (!ids.length) throw new HttpError(400, 'Selecione pelo menos um equipamento.');
+    if (ids.length > 1000) throw new HttpError(400, 'Transfira no máximo 1000 equipamentos por vez.');
+    const conta = await oneSistema('SELECT id, nome FROM contas WHERE id = ? AND interna = 0', [destino]);
+    if (!conta) throw new HttpError(400, 'Empresa de destino não encontrada.');
+    const estoque = b.estoque_id ? parseInt(b.estoque_id, 10) || null : null;
+    if (estoque && !await oneSistema('SELECT 1 x FROM estoques WHERE id = ? AND conta_id = ?', [estoque, destino]))
+      throw new HttpError(400, 'O estoque escolhido não é da empresa de destino.');
+    const levarChip = b.levar_chip === undefined ? true : bool(b.levar_chip);
+    const obs = txt(b.observacao)?.slice(0, 500) ?? null;
+    const dono = await contaDono();
+    const lote = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    // Tudo em um único comando: ou todas as unidades pedidas passam para a empresa, ou nenhuma
+    // (se alguma foi instalada, vendida ou transferida por outra pessoa nesse meio tempo).
+    const r1 = await oneSistema(`
+      WITH pedido AS (SELECT DISTINCT value::int id FROM jsonb_array_elements_text(?::jsonb)),
+      sel AS (
+        SELECT e.id, e.imei, e.modelo, e.fabricante, e.chip_id FROM equipamentos e JOIN pedido p ON p.id = e.id
+        WHERE ${DISPONIVEL} FOR UPDATE OF e
+      ),
+      completo AS (SELECT (SELECT COUNT(*) FROM sel) = (SELECT COUNT(*) FROM pedido) ok),
+      chips_mov AS (
+        UPDATE chips SET conta_id = ? FROM completo
+        WHERE completo.ok AND ?::boolean AND chips.conta_id = ? AND chips.id IN (SELECT chip_id FROM sel)
+          AND NOT EXISTS (SELECT 1 FROM equipamentos o WHERE o.chip_id = chips.id AND o.conta_id = chips.conta_id AND o.id NOT IN (SELECT id FROM sel))
+        RETURNING chips.id, chips.iccid
+      ),
+      eq AS (
+        UPDATE equipamentos SET conta_id = ?, estoque_id = ?::int, status = 'Em estoque',
+          chip_id = CASE WHEN equipamentos.chip_id IN (SELECT id FROM chips_mov) THEN equipamentos.chip_id ELSE NULL END
+        FROM completo WHERE completo.ok AND equipamentos.id IN (SELECT id FROM sel)
+        RETURNING equipamentos.id, equipamentos.chip_id
+      ),
+      hist AS (
+        INSERT INTO transferencias_conta (lote, equipamento_id, imei, modelo, fabricante, chip_id, chip_iccid, conta_origem_id, conta_destino_id,
+          estoque_destino_id, usuario_id, observacao)
+        SELECT ?, sel.id, sel.imei, sel.modelo, sel.fabricante, eq.chip_id, cm.iccid, ?, ?, ?::int, ?, ?
+        FROM sel JOIN eq ON eq.id = sel.id LEFT JOIN chips_mov cm ON cm.id = eq.chip_id
+        RETURNING id
+      )
+      SELECT (SELECT ok FROM completo) ok, (SELECT COUNT(*) FROM sel)::int encontrados,
+        (SELECT COUNT(*) FROM eq)::int movidos, (SELECT COUNT(*) FROM chips_mov)::int chips, (SELECT COUNT(*) FROM hist)::int registrados`,
+    [JSON.stringify(ids), dono, destino, levarChip, dono, destino, estoque, lote, dono, destino, estoque, req.user.id, obs]);
+    if (!r1.ok) {
+      throw new HttpError(409, `${ids.length - r1.encontrados} equipamento(s) selecionado(s) não estão mais disponíveis no estoque (instalados, com outro status ou já transferidos). Atualize a lista e tente de novo.`);
+    }
+    await asaas.auditar('equipamentos_transferidos', destino, { empresa: conta.nome, quantidade: r1.movidos, chips: r1.chips, lote }, req);
+    res.json({ movidos: r1.movidos, chips: r1.chips, lote, empresa: conta.nome });
+  });
+
+  r.get('/equipamentos/transferencias', async (req, res) => {
+    const p = [], w = [];
+    const conta = parseInt(req.query.conta_id, 10); if (conta) { w.push('t.conta_destino_id = ?'); p.push(conta); }
+    res.json(await querySistema(`SELECT t.id, t.lote, t.imei, t.modelo, t.fabricante, t.chip_iccid, t.observacao, t.criado_em,
+        c.nome conta_nome, u.nome usuario_nome, s.nome estoque_nome
+      FROM transferencias_conta t JOIN contas c ON c.id = t.conta_destino_id LEFT JOIN usuarios u ON u.id = t.usuario_id
+      LEFT JOIN estoques s ON s.id = t.estoque_destino_id
+      ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY t.id DESC LIMIT 1000`, p));
+  });
+
   return r;
 }
 

@@ -1,5 +1,8 @@
 // Inicialização, login, layout (header + sidebar) e roteamento por hash.
-const DEFAULT_ROUTE = '/dashboard-gestao/';
+// Gestor entra direto no Painel do Gestor; usuário comum, no dashboard do sistema
+const rotaInicial = () => App.user?.gestor ? '/gestor/empresas/' : '/dashboard-gestao/';
+// Login de gestor só abre as rotas do painel; usuário comum nunca abre as rotas do gestor
+const rotaPermitida = path => !!ROUTES[path] && (App.user?.gestor ? ROTAS_GESTOR.has(path) : !ROUTES[path].g);
 
 async function boot() {
   try { App.user = await api('/me'); } catch { return renderLogin(); }
@@ -42,7 +45,7 @@ function renderLogin() {
 
 function menuHTML() {
   const badge = m => m.isNew ? '<span class="new-badge">novo</span>' : '';
-  return MENU.map((m, i) => m.g && !App.user?.gestor ? '' : m.c
+  return (App.user?.gestor ? MENU_GESTOR : MENU).map((m, i) => m.c
     ? `<li data-group="${i}"><a href="javascript:void 0" data-toggle><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}<i class="fa fa-angle-right arrow"></i></a>
         <ul>${m.c.map(c => `<li><a href="#${c.r}" data-r="${esc(c.r)}">${esc(c.t)}${c.isNew ? ' <span class="new-badge" style="margin-left:4px">novo</span>' : ''}</a></li>`).join('')}</ul></li>`
     : `<li data-single="${esc(m.r)}"><a href="#${m.r}" data-r="${esc(m.r)}"><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}</a></li>`).join('');
@@ -52,20 +55,22 @@ function renderLayout() {
   document.body.className = localStorage.getItem('mg.collapsed') === '1' ? 'collapsed' : '';
   $('#root').innerHTML = `
     <header class="header">
-      <div class="logo"><a href="#${DEFAULT_ROUTE}" class="logo-mark" style="text-decoration:none"><i class="fa fa-location-crosshairs"></i> MG-TRACK <small>Rastreamento</small></a>
+      <div class="logo"><a href="#${rotaInicial()}" class="logo-mark" style="text-decoration:none"><i class="fa fa-location-crosshairs"></i> MG-TRACK <small>${App.user?.gestor ? 'Painel do Gestor' : 'Rastreamento'}</small></a>
         <button class="btn-toggle" data-sidebar title="Recolher menu"><i class="fa fa-bars"></i></button></div>
       <div class="top-menu">
         ${avisoTeste()}
+        ${App.user?.gestor ? '' : `
         <a class="top-icon" href="#/atendimentos/" title="Atendimentos pendentes"><i class="fa fa-phone"></i><span class="badge" data-b="atendimentos" hidden></span></a>
         <a class="top-icon hide-xs" href="#/financeiro/rel-inadimplentes" title="Contas vencidas"><i class="fa fa-dollar-sign"></i><span class="badge red" data-b="vencidas" hidden></span></a>
         <div style="position:relative;height:100%"><button class="top-icon" data-dd="notif" title="Notificações"><i class="fa fa-bell"></i><span class="badge" data-b="notificacoes" hidden></span></button>
           <div class="dropdown wide" data-menu="notif"></div></div>
         <a class="top-icon hide-xs" href="#/home/novidades/" title="Novidades"><i class="fa fa-newspaper"></i><span class="badge" data-b="novidades" hidden></span></a>
+        `}
         <div class="user-menu" data-dd="user"><div class="avatar" data-avatar></div><span class="uname" data-uname></span><i class="fa fa-angle-down"></i>
           <div class="dropdown" data-menu="user">
             <a href="#/minha-conta/"><i class="fa fa-user"></i> Minha Conta</a>
             ${App.user?.conta?.interna ? '' : '<a href="/planos.html"><i class="fa fa-credit-card"></i> Minha assinatura</a>'}
-            <a href="#/new/settings/notifications/sms"><i class="fa fa-gear"></i> Configurações</a>
+            ${App.user?.gestor ? '' : '<a href="#/new/settings/notifications/sms"><i class="fa fa-gear"></i> Configurações</a>'}
             <a href="javascript:void 0" data-logout><i class="fa fa-right-from-bracket"></i> Sair</a>
           </div></div>
       </div>
@@ -153,7 +158,9 @@ async function refreshHeader() {
     const b = $(`[data-b="${k}"]`); if (!b) continue;
     b.hidden = !headerData[k]; b.textContent = headerData[k] > 99 ? '99+' : headerData[k];
   }
-  $('[data-menu="notif"]').innerHTML = `<div class="dd-head">${headerData.notificacoes} evento(s) nas últimas 24h</div>
+  const notif = $('[data-menu="notif"]');
+  if (!notif) return;
+  notif.innerHTML = `<div class="dd-head">${headerData.notificacoes} evento(s) nas últimas 24h</div>
     ${headerData.eventos.map(e => `<a href="#/veiculo/monitoramento-eventos/"><i class="fa fa-circle-exclamation" style="color:${e.tipo === 'Excesso de velocidade' ? '#F1C40F' : '#ED6B75'}"></i>
       <span class="dd-item" style="padding:0;border:0;display:block">${esc(e.placa || '')} — ${esc(e.tipo)}<small>${fmt.datetime(e.data)}</small></span></a>`).join('')}
     <a href="#/veiculo/monitoramento-eventos/" style="justify-content:center;color:#36C6D3">Ver todos os eventos</a>`;
@@ -161,9 +168,12 @@ async function refreshHeader() {
 
 function route() {
   if (!App.user) return;
-  let path = decodeURIComponent(location.hash.slice(1)) || DEFAULT_ROUTE;
+  const inicial = rotaInicial();
+  let path = decodeURIComponent(location.hash.slice(1)) || inicial;
   if (!ROUTES[path] && ROUTES[path + '/']) path += '/';
-  const r = ROUTES[path]?.g && !App.user.gestor ? null : ROUTES[path];
+  // Rota de outro perfil (ex.: gestor abrindo o dashboard da empresa): volta para a tela inicial do perfil
+  if (ROUTES[path] && !rotaPermitida(path)) { if (path !== inicial) { location.hash = '#' + inicial; return; } }
+  const r = rotaPermitida(path) ? ROUTES[path] : null;
   runCleanup();
   $$('[data-nav] a.active').forEach(a => a.classList.remove('active'));
   $$('[data-nav] > li.active').forEach(a => a.classList.remove('active'));
@@ -175,15 +185,15 @@ function route() {
     if (li.dataset.group && !document.body.classList.contains('collapsed')) { $$('[data-nav] > li.open').forEach(x => x !== li && x.classList.remove('open')); li.classList.add('open'); }
   }
   $('[data-title]').innerHTML = r ? esc(r.t) : 'Página não encontrada';
-  $('[data-bc]').innerHTML = `<a href="#${DEFAULT_ROUTE}"><i class="fa fa-house" style="font-size:12px;margin:0"></i></a>${r?.parent ? `<i class="fa fa-chevron-right"></i>${esc(r.parent)}` : ''}<i class="fa fa-chevron-right"></i>${esc(r ? r.t : '404')}`;
+  $('[data-bc]').innerHTML = `<a href="#${inicial}"><i class="fa fa-house" style="font-size:12px;margin:0"></i></a>${r?.parent ? `<i class="fa fa-chevron-right"></i>${esc(r.parent)}` : ''}<i class="fa fa-chevron-right"></i>${esc(r ? r.t : '404')}`;
   document.title = `${r ? r.t + ' · ' : ''}MG-TRACK`;
   const page = $('[data-page]');
   const el = document.createElement('div');
   page.replaceChildren(el);
   window.scrollTo(0, 0);
-  if (!r) { el.innerHTML = `<div class="portlet placeholder"><i class="fa fa-map-signs"></i><p>A rota <code>${esc(path)}</code> não existe.</p><a class="btn btn-primary" href="#${DEFAULT_ROUTE}">Voltar ao dashboard</a></div>`; return; }
+  if (!r) { el.innerHTML = `<div class="portlet placeholder"><i class="fa fa-map-signs"></i><p>A rota <code>${esc(path)}</code> não existe.</p><a class="btn btn-primary" href="#${inicial}">Voltar ao início</a></div>`; return; }
 
-  if (path === DEFAULT_ROUTE && headerData?.anuncios?.length) {
+  if (path === inicial && headerData?.anuncios?.length) {
     let dismissed = []; try { dismissed = JSON.parse(sessionStorage.getItem('mg.anuncios') || '[]'); } catch { /* ignora */ }
     const box = document.createElement('div');
     box.innerHTML = headerData.anuncios.filter(a => !dismissed.includes(a.id)).map(a => `<div class="alert alert-info"><i class="fa fa-bullhorn"></i><div class="grow"><b>${esc(a.titulo)}</b> — ${esc(a.mensagem)}</div>

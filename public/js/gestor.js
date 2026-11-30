@@ -659,3 +659,148 @@ Pages.gConfig = async el => {
     } catch (err) { toast(err.message, true); }
   };
 };
+
+/* ───────────── Equipamentos: transferir para uma empresa cliente ───────────── */
+
+Pages.gTransferirEquip = async el => {
+  const contas = await gApi('/contas');
+  el.innerHTML = `
+    <div data-saldo></div>
+    ${portlet({ title: 'Transferir para uma empresa', icon: 'fa-right-left', body: `
+      <p class="text-muted">Passe rastreadores do seu estoque para a conta de uma empresa cliente (ex.: quando você vende o equipamento para ela).
+        Só aparecem unidades com status <b>Em estoque</b> e sem veículo vinculado. Depois da transferência, a unidade sai do seu estoque e aparece em
+        <b>Equipamentos</b> na conta da empresa.</p>
+      <div class="form-grid">
+        <div><label class="lb">Empresa de destino <span class="req">*</span></label><select class="input" data-destino>
+          <option value="">Selecione...</option>${contas.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
+        <div><label class="lb">Estoque da empresa (opcional)</label><select class="input" data-estoque disabled><option value="">Sem estoque definido</option></select></div>
+        <div class="full"><label class="check"><input type="checkbox" data-chip checked> Levar o chip junto (o chip vinculado ao rastreador passa para a empresa também)</label></div>
+        <div class="full"><label class="lb">Observação</label><input class="input" data-obs maxlength="500" placeholder="Ex.: venda nº 123, nota fiscal..."></div>
+      </div>
+      <div class="form-section" style="margin-top:16px">Unidades</div>
+      ${gToolbar(`<select class="input input-sm" data-modelo></select>
+        <input class="input input-sm" type="number" min="1" value="1" data-qtd style="width:80px" title="Quantidade">
+        <button class="btn btn-outline btn-sm" data-marcar><i class="fa fa-check-double"></i> Selecionar quantidade</button>
+        <button class="btn btn-outline btn-sm" data-limpar><i class="fa fa-eraser"></i> Limpar seleção</button>
+        <span class="grow"></span>
+        <div class="search-box"><i class="fa fa-magnifying-glass"></i><input class="input input-sm" data-busca placeholder="Buscar IMEI, modelo, série..."></div>`)}
+      <div data-unidades></div>
+      <div class="toolbar" style="margin-top:14px"><span class="grow" data-resumo></span>
+        <button class="btn btn-primary" data-transferir disabled><i class="fa fa-right-left"></i> Transferir</button></div>` })}
+    ${portlet({ title: 'Histórico de transferências para empresas', icon: 'fa-clock-rotate-left', body: `
+      ${gToolbar(`<select class="input input-sm" data-hconta><option value="">Empresa: todas</option>${contas.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
+        <span class="grow"></span><button class="btn btn-outline btn-sm" data-csv><i class="fa fa-file-csv"></i> Exportar</button>`)}<div data-hist></div>` })}`;
+
+  let dados = { saldo: [], unidades: [] };
+  const marcados = new Set();
+  const nomeModelo = u => (u.modelo || '').trim() || 'Sem modelo';
+
+  function desenharSaldo() {
+    const disp = dados.saldo.reduce((s, x) => s + x.disponivel, 0), tot = dados.saldo.reduce((s, x) => s + x.total, 0);
+    $('[data-saldo]', el).innerHTML = portlet({ title: 'Saldo em estoque', icon: 'fa-boxes-stacked', body: `
+      <div class="stats" style="margin-bottom:14px">${gStat('blue', 'fa-box-open', disp, 'Disponíveis para transferir')}${gStat('purple', 'fa-microchip', tot, 'Total cadastrado na sua conta')}</div>
+      <div data-tsaldo></div>` });
+    gTable($('[data-tsaldo]', el), {
+      empty: 'Nenhum equipamento cadastrado na sua conta.',
+      cols: [{ t: 'Modelo', k: 'modelo' }, { t: 'Fabricante', k: 'fabricante' },
+        { t: 'Em estoque (disponível)', k: 'disponivel', cls: 'num', render: x => `<b>${x.disponivel}</b>` },
+        { t: 'Instalados', k: 'instalado', cls: 'num' }, { t: 'Total', k: 'total', cls: 'num' }],
+      rows: dados.saldo,
+    });
+    const modelos = [...new Set(dados.unidades.map(nomeModelo))];
+    $('[data-modelo]', el).innerHTML = modelos.length
+      ? modelos.map(m => `<option value="${esc(m)}">${esc(m)} (${dados.unidades.filter(u => nomeModelo(u) === m).length} disp.)</option>`).join('')
+      : '<option value="">Nenhuma unidade disponível</option>';
+  }
+
+  function desenharUnidades() {
+    const q = $('[data-busca]', el).value.trim().toLowerCase();
+    const lista = dados.unidades.filter(u => !q || [u.imei, u.modelo, u.fabricante, u.numero_serie, u.chip_iccid, u.estoque_nome].some(v => String(v || '').toLowerCase().includes(q)));
+    const todos = lista.length && lista.every(u => marcados.has(u.id));
+    $('[data-unidades]', el).innerHTML = `<div class="table-wrap" style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr>
+        <th style="width:34px"><input type="checkbox" data-todos ${todos ? 'checked' : ''} title="Marcar todos da lista"></th>
+        <th>IMEI</th><th>Modelo</th><th>Fabricante</th><th>Nº de série</th><th>Chip</th><th>Estoque atual</th></tr></thead>
+      <tbody>${lista.length ? lista.map(u => `<tr data-u="${u.id}" style="cursor:pointer">
+        <td><input type="checkbox" ${marcados.has(u.id) ? 'checked' : ''}></td><td>${esc(u.imei)}</td><td>${esc(u.modelo || '')}</td><td>${esc(u.fabricante || '')}</td>
+        <td>${esc(u.numero_serie || '')}</td><td>${esc(u.chip_numero || u.chip_iccid || '')}</td><td>${esc(u.estoque_nome || '')}</td></tr>`).join('')
+        : `<tr><td colspan="7" class="empty"><i class="fa fa-inbox"></i> ${dados.unidades.length ? 'Nenhuma unidade encontrada na busca.' : 'Nenhum equipamento disponível no seu estoque.'}</td></tr>`}</tbody></table></div>`;
+    $('[data-todos]', el)?.addEventListener('change', e => { lista.forEach(u => e.target.checked ? marcados.add(u.id) : marcados.delete(u.id)); desenharUnidades(); });
+    resumo();
+  }
+
+  function resumo() {
+    const n = marcados.size, destino = $('[data-destino]', el);
+    const porModelo = {};
+    for (const u of dados.unidades) if (marcados.has(u.id)) porModelo[nomeModelo(u)] = (porModelo[nomeModelo(u)] || 0) + 1;
+    $('[data-resumo]', el).innerHTML = n
+      ? `<b>${n}</b> unidade(s) selecionada(s): ${Object.entries(porModelo).map(([m, q]) => `${q}× ${esc(m)}`).join(', ')}`
+      : '<span class="text-muted">Nenhuma unidade selecionada.</span>';
+    const btn = $('[data-transferir]', el);
+    btn.disabled = !n || !destino.value;
+    btn.innerHTML = `<i class="fa fa-right-left"></i> Transferir ${n || ''} equipamento(s)`;
+  }
+
+  $('[data-unidades]', el).addEventListener('click', e => {
+    if (e.target.closest('thead')) return;
+    const tr = e.target.closest('tr[data-u]'); if (!tr) return;
+    const id = +tr.dataset.u;
+    marcados.has(id) ? marcados.delete(id) : marcados.add(id);
+    desenharUnidades();
+  });
+  $('[data-busca]', el).oninput = desenharUnidades;
+  $('[data-limpar]', el).onclick = () => { marcados.clear(); desenharUnidades(); };
+  $('[data-marcar]', el).onclick = () => {
+    const m = $('[data-modelo]', el).value, qtd = parseInt($('[data-qtd]', el).value, 10) || 0;
+    if (!m || qtd < 1) return toast('Escolha o modelo e a quantidade.', true);
+    const livres = dados.unidades.filter(u => nomeModelo(u) === m && !marcados.has(u.id));
+    if (qtd > livres.length) toast(`Só há ${livres.length} unidade(s) de ${m} disponível(is) ainda não selecionada(s).`, true);
+    livres.slice(0, qtd).forEach(u => marcados.add(u.id));
+    desenharUnidades();
+  };
+  $('[data-destino]', el).onchange = async e => {
+    const sel = $('[data-estoque]', el);
+    sel.innerHTML = '<option value="">Sem estoque definido</option>'; sel.disabled = true;
+    resumo();
+    if (!e.target.value) return;
+    try {
+      const est = await gApi(`/contas/${e.target.value}/estoques`);
+      sel.innerHTML += est.map(s => `<option value="${s.id}">${esc(s.nome)}</option>`).join('');
+      sel.disabled = !est.length;
+    } catch (err) { toast(err.message, true); }
+  };
+  $('[data-transferir]', el).onclick = async () => {
+    const destino = $('[data-destino]', el), nome = destino.selectedOptions[0]?.textContent;
+    const n = marcados.size;
+    if (!n || !destino.value) return;
+    if (!await confirmDialog(`Transferir ${n} equipamento(s) para "${nome}"? Eles saem do seu estoque e passam a ser da empresa.`, { okText: 'Transferir' })) return;
+    const btn = $('[data-transferir]', el); btn.disabled = true;
+    try {
+      const r = await gApi('/equipamentos/transferir', { method: 'POST', body: {
+        conta_id: destino.value, estoque_id: $('[data-estoque]', el).value, levar_chip: $('[data-chip]', el).checked,
+        observacao: $('[data-obs]', el).value, ids: [...marcados] } });
+      toast(`${r.movidos} equipamento(s) transferido(s) para ${r.empresa}${r.chips ? ` (com ${r.chips} chip(s))` : ''}.`);
+      marcados.clear(); $('[data-obs]', el).value = '';
+      await Promise.all([carregar(), carregarHist()]);
+    } catch (err) { toast(err.message, true); await carregar(); }
+  };
+
+  const hist = gTable($('[data-hist]', el), {
+    empty: 'Nenhuma transferência para empresas ainda.',
+    cols: [
+      { t: 'Data e hora', k: 'criado_em', render: t => fmt.datetime(t.criado_em) },
+      { t: 'Empresa', k: 'conta_nome' }, { t: 'IMEI', k: 'imei' }, { t: 'Modelo', k: 'modelo' },
+      { t: 'Chip', k: 'chip_iccid' }, { t: 'Estoque de destino', k: 'estoque_nome' },
+      { t: 'Feita por', k: 'usuario_nome' }, { t: 'Observação', k: 'observacao' },
+    ],
+  });
+  async function carregar() {
+    dados = await gApi('/equipamentos/estoque');
+    const ids = new Set(dados.unidades.map(u => u.id));
+    for (const id of [...marcados]) if (!ids.has(id)) marcados.delete(id);
+    desenharSaldo(); desenharUnidades();
+  }
+  async function carregarHist() { hist.update(await gApi('/equipamentos/transferencias' + qs({ conta_id: $('[data-hconta]', el).value }))); }
+  $('[data-hconta]', el).onchange = carregarHist;
+  $('[data-csv]', el).onclick = () => hist.csv('transferencias-equipamentos');
+  await Promise.all([carregar(), carregarHist()]);
+};

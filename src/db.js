@@ -118,6 +118,10 @@ const SYSTEM_TABLES = {
   plataforma: 'chave TEXT PRIMARY KEY, valor TEXT',
   // Registro de ações sensíveis (pagamentos e painel do gestor)
   auditoria: `id SERIAL PRIMARY KEY, conta_id INTEGER, usuario_id INTEGER, acao TEXT NOT NULL, detalhes TEXT, ip TEXT, criado_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Equipamentos (rastreadores) passados da conta do dono para uma empresa cliente (venda/cessão pelo painel do gestor)
+  transferencias_conta: `id SERIAL PRIMARY KEY, lote TEXT NOT NULL, equipamento_id INTEGER NOT NULL, imei TEXT, modelo TEXT, fabricante TEXT,
+    chip_id INTEGER, chip_iccid TEXT, conta_origem_id INTEGER NOT NULL, conta_destino_id INTEGER NOT NULL, estoque_destino_id INTEGER,
+    usuario_id INTEGER, observacao TEXT, criado_em TIMESTAMP(0) DEFAULT ${NOW}`,
   // Planos de assinatura (editados no painel do gestor; aparecem no site)
   planos: `id SERIAL PRIMARY KEY, nome TEXT NOT NULL, descricao TEXT, preco_mensal NUMERIC(12,2), sob_consulta INTEGER NOT NULL DEFAULT 0,
     limite_veiculos INTEGER, limite_usuarios INTEGER, recursos TEXT, destaque INTEGER NOT NULL DEFAULT 0, ordem INTEGER NOT NULL DEFAULT 0,
