@@ -425,6 +425,8 @@ function makeGestor() {
       chave_ilegivel: !!cfg.chaveCifrada && !cfg.chave,
       webhook_url: urlSite(req) + '/api/asaas/webhook', webhook_token: cfg.webhookToken, webhook_id: cfg.webhookId,
       recebedor: cfg.recebedor, segredo_forte: asaas.segredoForte(), eventos: asaas.EVENTOS_WEBHOOK,
+      // E-mail que o Asaas avisa se o webhook falhar (obrigatório no Asaas)
+      webhook_email: (await plataforma.valor('asaas_webhook_email')) || req.user.email || '',
     };
   }
   // Ações que mexem com o recebimento exigem a senha de novo
@@ -503,7 +505,10 @@ function makeGestor() {
     const url = urlSite(req) + '/api/asaas/webhook';
     if (!/^https:\/\//.test(url) && !process.env.ASAAS_URL) throw new HttpError(400, `O endereço do webhook precisa ser HTTPS (${url}). Configure pelo site publicado na Vercel.`);
     const token = cfg.webhookToken || asaas.novoTokenWebhook();
-    const corpo = { name: 'MG-TRACK — assinaturas', url, email: txt(req.user.email) || undefined, enabled: true, interrupted: false,
+    const email = txt(req.body?.email)?.toLowerCase() || await plataforma.valor('asaas_webhook_email') || txt(req.user.email);
+    if (!email || !EMAIL.test(email)) throw new HttpError(400, 'Informe um e-mail válido para os avisos do webhook (o Asaas exige).');
+    await plataforma.salvar({ asaas_webhook_email: email });
+    const corpo = { name: 'MG-TRACK — assinaturas', url, email, enabled: true, interrupted: false,
       apiVersion: 3, authToken: token, sendType: 'SEQUENTIALLY', events: asaas.EVENTOS_WEBHOOK };
     let id = cfg.webhookId, w = null;
     try { w = id ? await asaas.chamar(cfg, 'PUT', `/webhooks/${encodeURIComponent(id)}`, corpo) : null; } catch { w = null; } // removido no Asaas: cria de novo

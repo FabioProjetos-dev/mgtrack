@@ -382,6 +382,9 @@ Pages.gPagamentos = async el => {
         <div class="full"><label class="lb">URL do webhook</label><input class="input" readonly value="${esc(cfg.webhook_url)}" data-sel></div>
         <div><label class="lb">Token de autenticação</label><input class="input" readonly value="${esc(cfg.webhook_token || 'Salve a configuração para gerar')}" data-sel></div>
         <div><label class="lb">Situação</label><input class="input" readonly value="${cfg.webhook_id ? 'Configurado' : 'Não configurado'}"></div>
+        <div class="full"><label class="lb">E-mail para avisos do webhook <span class="req">*</span></label>
+          <input class="input" type="email" data-wh-email value="${esc(cfg.webhook_email || '')}" placeholder="seu@email.com">
+          <small class="text-muted">Exigido pelo Asaas: é para onde ele avisa se o webhook parar de funcionar.</small></div>
         <div class="full"><small class="text-muted">Eventos: ${esc(cfg.eventos.join(', '))} · API v3 · envio sequencial</small></div>
       </div>
       <p><button class="btn btn-primary" data-webhook ${cfg.chave_definida ? '' : 'disabled'}><i class="fa fa-bolt"></i> Configurar webhook automaticamente</button></p>` });
@@ -415,9 +418,11 @@ Pages.gPagamentos = async el => {
       catch (e) { toast(e.message, true); }
     };
     $('[data-webhook]', box).onclick = async () => {
+      const email = $('[data-wh-email]', box).value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('[data-wh-email]', box).focus(); return toast('Informe o e-mail para os avisos do webhook.', true); }
       const senha = await pedirSenha('configurar o webhook');
       if (!senha) return;
-      try { cfg = await gApi('/asaas/webhook', { method: 'POST', body: { senha_confirmacao: senha } }); toast('Webhook configurado no Asaas.'); desenharConfig(); }
+      try { cfg = await gApi('/asaas/webhook', { method: 'POST', body: { senha_confirmacao: senha, email } }); toast('Webhook configurado no Asaas.'); desenharConfig(); }
       catch (e) { toast(e.message, true); }
     };
     const rec = $('[data-recebedor]', box);
