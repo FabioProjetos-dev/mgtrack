@@ -178,8 +178,70 @@ async function usuariosConta(conta) {
   carregar();
 }
 
+/* Dados que ficaram na conta do dono (de antes do painel separado por login) → nova empresa cliente */
+const NOMES_TABELAS = {
+  pessoas: 'pessoas', usuarios: 'usuários', veiculos: 'veículos', equipamentos: 'equipamentos', chips: 'chips', contratos: 'contratos',
+  contas_receber: 'contas a receber', contas_pagar: 'contas a pagar', cobrancas: 'cobranças', ordens_servico: 'ordens de serviço',
+  atendimentos: 'atendimentos', eventos: 'eventos', viagens: 'viagens', cercas: 'cercas', estoques: 'locais de estoque', tecnicos: 'técnicos',
+  motoristas: 'motoristas', manutencoes: 'manutenções', sinistros: 'sinistros', vistorias: 'vistorias', bancos: 'bancos',
+};
+const BASE_CONTA = ['grupos_permissao', 'categorias_os', 'logs'];
+const NO_PAINEL = ['equipamentos', 'estoques', 'vendas_equipamento', 'comandos_personalizados', 'transferencias'];
+function resumoDados(tabelas) {
+  const itens = Object.entries(tabelas).filter(([t]) => !BASE_CONTA.includes(t)).sort((a, b) => b[1] - a[1]);
+  const um = { pessoas: 'pessoa', usuarios: 'usuário', veiculos: 'veículo', equipamentos: 'equipamento', chips: 'chip', contratos: 'contrato' };
+  const conhecidos = itens.filter(([t]) => NOMES_TABELAS[t]), outros = itens.filter(([t]) => !NOMES_TABELAS[t]).reduce((s, [, n]) => s + n, 0);
+  return conhecidos.map(([t, n]) => `<b>${n}</b> ${n === 1 && um[t] ? um[t] : NOMES_TABELAS[t]}`).concat(outros ? [`<b>${outros}</b> outros registros`] : []).join(', ');
+}
+
+async function avisoDadosDono(box, depois) {
+  let info;
+  try { info = await gApi('/conta-dono/dados'); } catch { return; }
+  if (!info.total) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="alert alert-warn"><i class="fa fa-box-archive"></i><div class="grow">
+      <b>A sua conta ainda tem dados de antes do Painel do Gestor</b>: ${resumoDados(info.tabelas)}.
+      Como o login de gestor agora abre só o painel, esses dados não aparecem mais para você. Mova-os para uma empresa cliente nova, com login próprio.</div>
+    <button class="btn btn-primary btn-sm" data-mover><i class="fa fa-truck-ramp-box"></i> Mover para uma nova empresa</button></div>`;
+  $('[data-mover]', box).onclick = async () => {
+    const equipLivres = info.tabelas.equipamentos ? ' Os locais de estoque vão para a empresa; os rastreadores que ficarem saem do local de estoque.' : '';
+    const dados = await gForm({
+      title: 'Mover dados para uma nova empresa cliente', saveText: 'Continuar',
+      before: `<div class="alert alert-info"><i class="fa fa-circle-info"></i><div>Vão para a empresa nova: ${resumoDados(info.tabelas)}, além de grupos de permissão e configurações.
+        Ficam com você: os usuários com acesso de gestor e o financeiro do Painel do Gestor. A empresa é criada <b>sem vencimento e sem limites</b>;
+        ajuste plano e vencimento depois, em Empresas clientes. Os usuários que forem junto continuam com o mesmo login e senha, mas terão de aceitar o Termo de Uso.</div></div>`,
+      values: { manter_estoque: false },
+      fields: [
+        { section: 'Dados da empresa' },
+        { name: 'nome', label: 'Nome da empresa', req: true, full: true },
+        { name: 'documento', label: 'CNPJ / CPF' }, { name: 'cidade', label: 'Cidade/UF' },
+        { name: 'responsavel', label: 'Responsável' }, { name: 'telefone', label: 'Telefone / WhatsApp', type: 'tel' },
+        { name: 'email', label: 'E-mail de contato', type: 'email', full: true },
+        { section: 'Administrador da empresa (login novo)' },
+        { name: 'admin_nome', label: 'Nome do administrador', req: true, full: true },
+        { name: 'admin_email', label: 'E-mail (login)', type: 'email', req: true },
+        { name: 'admin_senha', label: 'Senha inicial', req: true, attrs: 'minlength="6"' },
+        ...(info.tabelas.equipamentos ? [{ section: 'Rastreadores (os do menu Equipamentos do painel)' },
+          { name: 'manter_estoque', label: 'Manter no Painel do Gestor os rastreadores em estoque (sem veículo) para vender/transferir depois. Os instalados vão sempre com o veículo.', type: 'checkbox', full: true }] : []),
+      ],
+      onSave: d => {
+        if (d.admin_senha.length < 6) throw new Error('A senha deve ter pelo menos 6 caracteres.');
+        return d;
+      },
+    });
+    if (!dados) return;
+    if (!await confirmDialog(`Mover todos os dados da sua conta para "${dados.nome}"?${equipLivres} Depois disso eles só aparecem entrando com o login da empresa.`, { okText: 'Mover dados' })) return;
+    const senha = await pedirSenha('mover os dados da sua conta');
+    if (!senha) return;
+    try {
+      const r = await gApi('/conta-dono/mover', { method: 'POST', body: { ...dados, senha_confirmacao: senha } });
+      toast(`Dados movidos para ${r.conta.nome}. Entre com ${dados.admin_email} para acessar.`);
+      depois();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
 Pages.gEmpresas = async el => {
-  el.innerHTML = `<div class="stats" data-kpis></div>
+  el.innerHTML = `<div data-dono></div><div class="stats" data-kpis></div>
     ${portlet({ title: 'Empresas clientes', icon: 'fa-building', body: `
       ${gToolbar(`<button class="btn btn-primary" data-nova><i class="fa fa-plus"></i> Nova empresa</button>
         <div class="search-box"><i class="fa fa-search"></i><input class="input input-sm" data-q placeholder="Nome, responsável, CNPJ, e-mail"></div>
@@ -250,6 +312,7 @@ Pages.gEmpresas = async el => {
       + gStat('purple', 'fa-users', s.usuarios, 'Usuários ativos');
     todas = lista;
     filtrar();
+    avisoDadosDono($('[data-dono]', el), recarregar);
   }
   $('[data-q]', el).addEventListener('input', filtrar);
   $('[data-sit]', el).onchange = filtrar;
@@ -640,7 +703,7 @@ Pages.gAdministradores = async el => {
 /* ───────────── Configurações ───────────── */
 
 Pages.gConfig = async el => {
-  const cfg = await gApi('/config');
+  const [cfg, fin] = await Promise.all([gApi('/config'), gApi('/financeiro/config')]);
   el.innerHTML = portlet({ title: 'Configurações da plataforma', icon: 'fa-sliders', body: `<form data-form style="max-width:760px"><div class="form-grid">
     <div class="full form-section">Contato</div>
     <div><label class="lb">Contato de suporte</label><input class="input" name="suporte_contato" value="${esc(cfg.suporte_contato)}" placeholder="E-mail ou telefone"><small class="text-muted">Aparece na página do termo e na página de planos.</small></div>
@@ -649,12 +712,22 @@ Pages.gConfig = async el => {
     <div class="full"><label class="check"><input type="checkbox" name="cadastro_aberto" ${cfg.cadastro_aberto ? 'checked' : ''}> Permitir que novas empresas se cadastrem sozinhas pelo site</label></div>
     <div><label class="lb">Dias de teste grátis</label><input class="input" type="number" min="1" max="90" name="dias_teste" value="${cfg.dias_teste}">
       <small class="text-muted">O cliente vê os dias restantes no topo do sistema. Depois disso o acesso é travado e ele vai para a página de planos até pagar ou você renovar.</small></div>
+    <div class="full form-section">Financeiro da gestão</div>
+    <div><label class="lb">Multa por atraso (%)</label><input class="input" name="multa_atraso_pct" value="${esc(String(fin.multa_atraso_pct).replace('.', ','))}">
+      <small class="text-muted">Sugerida ao dar baixa numa conta a receber vencida.</small></div>
+    <div><label class="lb">Juros ao dia (%)</label><input class="input" name="juros_dia_pct" value="${esc(String(fin.juros_dia_pct).replace('.', ','))}">
+      <small class="text-muted">0,033% ao dia ≈ 1% ao mês.</small></div>
+    <div><label class="lb">Nome no recibo</label><input class="input" name="empresa_nome" value="${esc(fin.empresa_nome)}"></div>
+    <div><label class="lb">CPF/CNPJ no recibo</label><input class="input" name="empresa_documento" value="${esc(fin.empresa_documento)}"></div>
+    <div><label class="lb">Telefone no recibo</label><input class="input" name="empresa_telefone" value="${esc(fin.empresa_telefone)}"></div>
+    <div><label class="lb">Cidade no recibo</label><input class="input" name="empresa_cidade" value="${esc(fin.empresa_cidade)}"></div>
     </div><p style="margin-top:18px"><button class="btn btn-primary"><i class="fa fa-check"></i> Salvar</button></p></form>` });
   $('[data-form]', el).onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
     try {
       await gApi('/config', { method: 'PUT', body: { suporte_contato: f.suporte_contato.value, whatsapp: f.whatsapp.value, cadastro_aberto: f.cadastro_aberto.checked, dias_teste: f.dias_teste.value } });
+      await gApi('/financeiro/config', { method: 'PUT', body: Object.fromEntries(['multa_atraso_pct', 'juros_dia_pct', 'empresa_nome', 'empresa_documento', 'empresa_telefone', 'empresa_cidade'].map(k => [k, f[k].value])) });
       toast('Configurações salvas.');
     } catch (err) { toast(err.message, true); }
   };
@@ -669,11 +742,10 @@ Pages.gTransferirEquip = async el => {
     ${portlet({ title: 'Transferir para uma empresa', icon: 'fa-right-left', body: `
       <p class="text-muted">Passe rastreadores do seu estoque para a conta de uma empresa cliente (ex.: quando você vende o equipamento para ela).
         Só aparecem unidades com status <b>Em estoque</b> e sem veículo vinculado. Depois da transferência, a unidade sai do seu estoque e aparece em
-        <b>Equipamentos</b> na conta da empresa.</p>
+        <b>Equipamentos</b> na conta da empresa (no estoque geral).</p>
       <div class="form-grid">
         <div><label class="lb">Empresa de destino <span class="req">*</span></label><select class="input" data-destino>
           <option value="">Selecione...</option>${contas.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
-        <div><label class="lb">Estoque da empresa (opcional)</label><select class="input" data-estoque disabled><option value="">Sem estoque definido</option></select></div>
         <div class="full"><label class="check"><input type="checkbox" data-chip checked> Levar o chip junto (o chip vinculado ao rastreador passa para a empresa também)</label></div>
         <div class="full"><label class="lb">Observação</label><input class="input" data-obs maxlength="500" placeholder="Ex.: venda nº 123, nota fiscal..."></div>
       </div>
@@ -757,17 +829,7 @@ Pages.gTransferirEquip = async el => {
     livres.slice(0, qtd).forEach(u => marcados.add(u.id));
     desenharUnidades();
   };
-  $('[data-destino]', el).onchange = async e => {
-    const sel = $('[data-estoque]', el);
-    sel.innerHTML = '<option value="">Sem estoque definido</option>'; sel.disabled = true;
-    resumo();
-    if (!e.target.value) return;
-    try {
-      const est = await gApi(`/contas/${e.target.value}/estoques`);
-      sel.innerHTML += est.map(s => `<option value="${s.id}">${esc(s.nome)}</option>`).join('');
-      sel.disabled = !est.length;
-    } catch (err) { toast(err.message, true); }
-  };
+  $('[data-destino]', el).onchange = resumo;
   $('[data-transferir]', el).onclick = async () => {
     const destino = $('[data-destino]', el), nome = destino.selectedOptions[0]?.textContent;
     const n = marcados.size;
@@ -776,7 +838,7 @@ Pages.gTransferirEquip = async el => {
     const btn = $('[data-transferir]', el); btn.disabled = true;
     try {
       const r = await gApi('/equipamentos/transferir', { method: 'POST', body: {
-        conta_id: destino.value, estoque_id: $('[data-estoque]', el).value, levar_chip: $('[data-chip]', el).checked,
+        conta_id: destino.value, levar_chip: $('[data-chip]', el).checked,
         observacao: $('[data-obs]', el).value, ids: [...marcados] } });
       toast(`${r.movidos} equipamento(s) transferido(s) para ${r.empresa}${r.chips ? ` (com ${r.chips} chip(s))` : ''}.`);
       marcados.clear(); $('[data-obs]', el).value = '';
@@ -789,8 +851,7 @@ Pages.gTransferirEquip = async el => {
     cols: [
       { t: 'Data e hora', k: 'criado_em', render: t => fmt.datetime(t.criado_em) },
       { t: 'Empresa', k: 'conta_nome' }, { t: 'IMEI', k: 'imei' }, { t: 'Modelo', k: 'modelo' },
-      { t: 'Chip', k: 'chip_iccid' }, { t: 'Estoque de destino', k: 'estoque_nome' },
-      { t: 'Feita por', k: 'usuario_nome' }, { t: 'Observação', k: 'observacao' },
+      { t: 'Chip', k: 'chip_iccid' }, { t: 'Feita por', k: 'usuario_nome' }, { t: 'Observação', k: 'observacao' },
     ],
   });
   async function carregar() {

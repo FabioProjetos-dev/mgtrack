@@ -56,20 +56,23 @@ Sem `DATABASE_URL`, o servidor local usa um Postgres embutido (PGlite) gravado e
 
 ### Painel do gestor
 
-Grupo **Painel do Gestor** no menu do sistema, visível só para usuários da conta do dono com acesso de gestor
-(o `admin` já tem; `ADMIN_RESET=1` também devolve esse acesso). Mesmas funções do painel da plataforma do LeandroLoc:
+Como no LeandroLoc, o acesso é decidido pelo login: quem tem acesso de gestor (usuários da conta do dono; o `admin` já tem e
+`ADMIN_RESET=1` também devolve esse acesso) entra direto no **Painel do Gestor** e vê só o menu do painel; o usuário comum vê só o sistema.
+Mesmas funções do painel da plataforma do LeandroLoc:
 
 | Página | O que faz |
 |---|---|
 | Empresas clientes | Resumo (ativas, receita recorrente, em teste, vencendo, vencidas, bloqueadas), filtros, criar empresa com o primeiro administrador, editar plano/vencimento/limites, renovar 1–12 meses, bloquear/liberar, excluir com todos os dados (digitando o nome) e gerenciar usuários (criar, redefinir senha, ativar/desativar, excluir) |
 | Planos | Criar, editar, ocultar e excluir os planos do site |
+| Financeiro | Financeiro próprio da gestão (tabelas `gf_*`, separadas do financeiro operacional das contas): contas a receber (ligadas a uma empresa cliente) e a pagar (ligadas a um fornecedor) com parcelamento, baixa com juros/multa sugeridos, desconto e pagamento parcial, estorno, cancelar/reabrir e recibo; caixa e bancos com saldo, extrato e transferências; conta Asaas vinculada (saldo e extrato lidos do banco, pode usar a mesma chave de Pagamentos); categorias e fornecedores. Multa, juros e dados do recibo ficam em Configurações |
+| Equipamentos | Os equipamentos da conta do dono e **Transferir para empresa**: passa rastreadores (com o chip, opcional) do seu estoque para a conta de uma empresa cliente, com saldo por modelo e histórico |
 | Pagamentos | Chave de API e ambiente do Asaas (campo na tela), ligar/desligar o Pix, testar conexão, configurar o webhook automaticamente, reiniciar o recebedor, cobranças geradas e registro de segurança |
 | Termo de uso / Aceites | Editar o termo (correção ou nova versão, que obriga todos os usuários das empresas a aceitar de novo) e ver os aceites com data, IP e navegador |
 | Textos / Cores e imagens do site | Textos da página inicial, cores e logo/imagem principal |
 | Administradores | Quem acessa o painel (criar, dar acesso a um usuário da sua conta, desativar, remover) |
 | Configurações | Contato de suporte, WhatsApp, cadastro aberto/fechado e dias de teste |
 
-O financeiro do gestor é o próprio financeiro do MG-TRACK na conta do dono. Vídeo aulas e novidades globais do LeandroLoc não foram trazidas.
+Vídeo aulas e novidades globais do LeandroLoc não foram trazidas.
 As configurações do painel valem sobre as variáveis `DIAS_TESTE`, `CADASTRO_ABERTO`, `WHATSAPP_SUPORTE` e `SUPORTE_CONTATO` (que ficam como valor inicial).
 
 **Configuração do Asaas** (pode ser a mesma conta do LeandroLoc), igual ao LeandroLoc, pela tela:
@@ -170,6 +173,7 @@ src/pix.js           Conferência do Pix copia e cola e geração do QR Code
 src/planos.js        Planos de assinatura (tabela planos e planos iniciais)
 src/termos.js        Texto inicial do Termo de Uso
 src/gestor.js        API do painel do gestor (/api/gestor/*)
+src/financeiro-gestor.js  Financeiro da gestão (/api/gestor/financeiro/*)
 src/plataforma.js    Configurações e Termo de Uso salvos no painel
 src/site.js          Textos, cores e imagens do site público
 src/schema.js        Esquema único das entidades → tabelas, API e formulários

@@ -10,6 +10,7 @@ const asaas = require('./asaas');
 const planos = require('./planos');
 const plataforma = require('./plataforma');
 const site = require('./site');
+const { makeFinanceiroGestor } = require('./financeiro-gestor');
 
 const txt = v => { const s = String(v ?? '').trim(); return s || null; };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -48,6 +49,9 @@ function makeGestor() {
     if (!req.user?.gestor) throw new HttpError(403, 'Acesso restrito ao gestor do sistema.');
     next();
   });
+
+  // Financeiro próprio do gestor (contas a receber/pagar, caixa e bancos, categorias, fornecedores)
+  r.use('/financeiro', makeFinanceiroGestor());
 
   /* ---------- Resumo ---------- */
 
@@ -539,6 +543,78 @@ function makeGestor() {
       FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id LEFT JOIN contas c ON c.id = a.conta_id ORDER BY a.id DESC LIMIT 200`));
   });
 
+  /* ---------- Dados operacionais da conta do dono → nova empresa cliente ---------- */
+  // Antes do painel separado por login, o dono usava o sistema na própria conta (veículos, pessoas, financeiro...).
+  // Como o login de gestor agora só abre o painel, esses dados podem ir para uma empresa cliente nova, com login próprio.
+  // Ficam na conta do dono: os usuários com acesso de gestor e (opcional) os rastreadores em estoque usados no painel.
+  const TABELAS_CONTA = [...TENANT];
+  // Itens que toda conta recebe ao ser criada (não contam como "dados" para o aviso)
+  // e itens que o gestor já vê no próprio painel (menu Equipamentos)
+  const BASE_CONTA = new Set(['grupos_permissao', 'categorias_os', 'logs', 'equipamentos', 'estoques', 'vendas_equipamento', 'comandos_personalizados', 'transferencias']);
+  const EQUIP_LIVRE = `status = 'Em estoque' AND NOT EXISTS (SELECT 1 FROM veiculos v WHERE v.conta_id = equipamentos.conta_id AND v.equipamento_id = equipamentos.id)`;
+
+  r.get('/conta-dono/dados', async (req, res) => {
+    const dono = await contaDono();
+    const contagem = await oneSistema(`SELECT ${TABELAS_CONTA.map(t => `(SELECT COUNT(*) FROM ${t} WHERE conta_id = ?${t === 'usuarios' ? ' AND gestor = 0' : ''})::int AS ${t}`).join(', ')}`,
+      TABELAS_CONTA.map(() => dono));
+    const tabelas = Object.fromEntries(Object.entries(contagem).filter(([, n]) => n > 0));
+    const total = Object.entries(tabelas).filter(([t]) => !BASE_CONTA.has(t)).reduce((s, [, n]) => s + n, 0);
+    res.json({ total, tabelas });
+  });
+
+  r.post('/conta-dono/mover', async (req, res) => {
+    await conferirSenha(req);
+    const b = req.body || {};
+    const d = limpar(b, { nome: 'text', documento: 'text', responsavel: 'text', email: 'text', telefone: 'text', cidade: 'text' });
+    if (!d.nome) throw new HttpError(400, 'Informe o nome da empresa.');
+    if (d.documento && !asaas.documentoValido(d.documento)) throw new HttpError(400, 'CPF ou CNPJ inválido.');
+    const adm = { nome: txt(b.admin_nome), login: txt(b.admin_email)?.toLowerCase(), senha: String(b.admin_senha || '') };
+    if (!adm.nome || !adm.login || !adm.senha) throw new HttpError(400, 'Informe nome, e-mail e senha do administrador da empresa.');
+    if (!EMAIL.test(adm.login)) throw new HttpError(400, 'Informe um e-mail válido para o administrador.');
+    if (adm.senha.length < 6) throw new HttpError(400, 'A senha deve ter pelo menos 6 caracteres.');
+    await loginLivre(adm.login);
+    const manterEstoque = bool(b.manter_estoque);
+    const dono = await contaDono();
+
+    // Empresa nova sem vencimento e sem limites (o gestor ajusta plano e vencimento depois, em Empresas clientes)
+    const conta = await oneSistema(`INSERT INTO contas (nome, documento, responsavel, email, telefone, cidade, ativo, em_teste, origem, observacoes)
+      VALUES (?, ?, ?, ?, ?, ?, 1, 0, 'painel', 'Dados trazidos da conta do dono do MG-TRACK') RETURNING *`,
+    [d.nome, d.documento ?? null, d.responsavel ?? null, d.email ?? null, d.telefone ?? null, d.cidade ?? null]);
+
+    // Tudo num único comando: ou todos os dados passam para a empresa nova, ou nenhum
+    const params = [];
+    const ctes = TABELAS_CONTA.map(t => {
+      let extra = '';
+      if (t === 'usuarios') extra = ' AND gestor = 0';
+      if (manterEstoque && t === 'equipamentos') extra = ` AND NOT (${EQUIP_LIVRE})`;
+      if (manterEstoque && t === 'chips') extra = ` AND id NOT IN (SELECT chip_id FROM equipamentos WHERE conta_id = ? AND chip_id IS NOT NULL AND ${EQUIP_LIVRE})`;
+      params.push(conta.id, dono);
+      if (manterEstoque && t === 'chips') params.push(dono);
+      return `m_${t} AS (UPDATE ${t} SET conta_id = ? WHERE conta_id = ?${extra} RETURNING 1)`;
+    });
+    // Rastreadores mantidos no painel saem do local de estoque (os locais de estoque vão para a empresa)
+    if (manterEstoque) { ctes.push(`k_equip AS (UPDATE equipamentos SET estoque_id = NULL WHERE conta_id = ? AND ${EQUIP_LIVRE} RETURNING 1)`); params.push(dono); }
+    let movidos;
+    try {
+      movidos = await oneSistema(`WITH ${ctes.join(',\n')} SELECT ${TABELAS_CONTA.map(t => `(SELECT COUNT(*) FROM m_${t})::int AS ${t}`).join(', ')}`, params);
+    } catch (e) {
+      await querySistema('DELETE FROM contas WHERE id = ?', [conta.id]).catch(() => {});
+      throw e;
+    }
+
+    // A conta do dono recebe de novo o grupo de administradores e as categorias de OS padrão; os gestores passam para esse grupo
+    const grupoDono = await prepararConta(dono);
+    await querySistema('UPDATE usuarios SET grupo_permissao_id = ? WHERE conta_id = ?', [grupoDono, dono]);
+    // Administrador da empresa nova no grupo "Administradores" que veio junto (ou num novo, se não havia)
+    const grupo = (await grupoAdministradores(conta.id)) || await prepararConta(conta.id);
+    await querySistema('INSERT INTO usuarios (conta_id, nome, login, email, senha, grupo_permissao_id, ativo) VALUES (?,?,?,?,?,?,1)',
+      [conta.id, adm.nome, adm.login, adm.login, hashPassword(adm.senha), grupo]);
+
+    const resumo = Object.fromEntries(Object.entries(movidos).filter(([, n]) => n > 0));
+    await asaas.auditar('dados_do_dono_movidos', conta.id, { empresa: conta.nome, admin: adm.login, manter_estoque: manterEstoque, ...resumo }, req);
+    res.status(201).json({ conta: semSegredos(conta), movidos: resumo });
+  });
+
   /* ---------- Equipamentos: transferência para empresas clientes ---------- */
   // Unidade disponível: está na conta do dono, com status "Em estoque" e sem veículo vinculado.
   const DISPONIVEL = `e.conta_id = ? AND e.status = 'Em estoque'
@@ -562,11 +638,6 @@ function makeGestor() {
     res.json({ saldo, unidades });
   });
 
-  r.get('/contas/:id/estoques', async (req, res) => {
-    res.json(await querySistema(`SELECT s.id, s.nome FROM estoques s JOIN contas c ON c.id = s.conta_id AND c.interna = 0
-      WHERE s.conta_id = ? ORDER BY s.nome`, [idParam(req.params.id)]));
-  });
-
   r.post('/equipamentos/transferir', async (req, res) => {
     const b = req.body || {};
     const destino = idParam(b.conta_id);
@@ -575,9 +646,8 @@ function makeGestor() {
     if (ids.length > 1000) throw new HttpError(400, 'Transfira no máximo 1000 equipamentos por vez.');
     const conta = await oneSistema('SELECT id, nome FROM contas WHERE id = ? AND interna = 0', [destino]);
     if (!conta) throw new HttpError(400, 'Empresa de destino não encontrada.');
-    const estoque = b.estoque_id ? parseInt(b.estoque_id, 10) || null : null;
-    if (estoque && !await oneSistema('SELECT 1 x FROM estoques WHERE id = ? AND conta_id = ?', [estoque, destino]))
-      throw new HttpError(400, 'O estoque escolhido não é da empresa de destino.');
+    // A unidade chega sempre no estoque geral da empresa (Equipamentos, sem local de estoque definido)
+    const estoque = null;
     const levarChip = b.levar_chip === undefined ? true : bool(b.levar_chip);
     const obs = txt(b.observacao)?.slice(0, 500) ?? null;
     const dono = await contaDono();

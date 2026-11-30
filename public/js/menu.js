@@ -174,7 +174,15 @@ const MENU = [
 const MENU_GESTOR = [
   { t: 'Empresas clientes', i: 'fa-building', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
   { t: 'Planos', i: 'fa-layer-group', r: '/gestor/planos/', p: 'gPlanos', g: true },
-  { t: 'Pagamentos', i: 'fa-qrcode', r: '/gestor/pagamentos/', p: 'gPagamentos', g: true },
+  // Financeiro próprio da gestão (custos e receitas da plataforma), como no painel do gestor do Gestão Locadora
+  { t: 'Financeiro', i: 'fa-dollar-sign', c: [
+    { t: 'Contas a receber', r: '/gestor/financeiro/receber/', p: 'gfReceber', g: true },
+    { t: 'Contas a pagar', r: '/gestor/financeiro/pagar/', p: 'gfPagar', g: true },
+    { t: 'Caixa e bancos', r: '/gestor/financeiro/caixa/', p: 'gfCaixa', g: true },
+    { t: 'Pagamentos (assinaturas)', r: '/gestor/pagamentos/', p: 'gPagamentos', g: true },
+    { t: 'Categorias', r: '/gestor/financeiro/categorias/', p: 'gfCategorias', g: true },
+    { t: 'Fornecedores', r: '/gestor/financeiro/fornecedores/', p: 'gfFornecedores', g: true },
+  ] },
   { t: 'Equipamentos', i: 'fa-microchip', c: [
     ...MENU.find(m => m.t === 'Equipamentos').c,
     { t: 'Transferir para empresa', r: '/gestor/equipamentos/transferir/', p: 'gTransferirEquip', g: true },
