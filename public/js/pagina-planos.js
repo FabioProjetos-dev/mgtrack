@@ -66,7 +66,7 @@ function mostrarQr(f) {
   if (f.pago) return mostrarPago(f)
   if (!f.pix_payload || !f.pix_imagem) return abrirPix('<p class="msg-erro">Não foi possível exibir o Pix com segurança. Feche e tente de novo em alguns minutos.</p>')
   abrirPix(`
-    <p class="pix-valor">Plano <strong>${esc(f.plano)}</strong> · 1 mês · <strong>R$ ${moeda(f.valor)}</strong></p>
+    <p class="pix-valor">Plano <strong>${esc(f.plano)}</strong> · 1 mês · <strong>R$ ${moeda(f.valor)}</strong>${f.qtd_veiculos ? `<br><span>${f.qtd_veiculos} veículo${f.qtd_veiculos === 1 ? '' : 's'} × R$ ${moeda(f.valor_veiculo)}</span>` : ''}</p>
     <img class="pix-qr" alt="QR Code Pix" src="data:image/png;base64,${esc(f.pix_imagem)}">
     <div class="pix-recebedor">🔒 Antes de confirmar, confira no app do banco:<br>recebedor <strong>${esc(f.pix_recebedor || '')}</strong> · valor <strong>R$ ${moeda(f.valor)}</strong>.<br><span>Se aparecer outro nome ou valor, não pague e fale com a gente.</span></div>
     <p class="pix-instrucao">Abra o app do seu banco, escolha <strong>Pix › Ler QR Code</strong> ou use o <strong>Pix copia e cola</strong>:</p>
@@ -143,6 +143,16 @@ function mostrarSituacao() {
   }
 }
 
+// Mínimo do plano e, com login, quanto a empresa paga hoje (veículos cadastrados × preço, respeitando o mínimo)
+function precoConta(p) {
+  const minimo = p.minimo_veiculos ? `Mínimo de ${p.minimo_veiculos} veículos` : ''
+  if (!assinatura || assinatura.conta.interna) return minimo ? `<div class="minimo">${minimo} (a partir de R$ ${moeda(p.preco_veiculo * p.minimo_veiculos)}/mês)</div>` : ''
+  const qtd = assinatura.veiculos || 0, cobrados = Math.max(qtd, p.minimo_veiculos || 0, 1)
+  const total = Math.round(p.preco_veiculo * cobrados * 100) / 100
+  return `<div class="minimo">${minimo ? minimo + ' · ' : ''}você tem ${qtd} veículo${qtd === 1 ? '' : 's'} cadastrado${qtd === 1 ? '' : 's'}</div>
+    <div class="total-conta">Sua mensalidade: <strong>R$ ${moeda(total)}</strong> <small>(${cobrados} × R$ ${moeda(p.preco_veiculo)}${cobrados > qtd ? ', pelo mínimo' : ''})</small></div>`
+}
+
 async function iniciar() {
   const [pub, ass] = await Promise.all([api('GET', '/publico'), api('GET', '/assinatura')])
   if (!pub.ok) throw new Error(pub.dados.error)
@@ -170,7 +180,7 @@ async function iniciar() {
     return `<div class="plano ${p.destaque ? 'destaque-plano' : ''} ${atual ? 'plano-atual' : ''}">
       ${selo}
       <h3>${esc(p.nome)}</h3><p class="desc">${esc(p.descricao)}</p>
-      ${p.sob_consulta ? '<div class="preco" style="font-size:28px">Sob consulta</div>' : `<div class="preco">R$ ${moeda(p.preco_mensal)} <small>/mês</small></div>`}<div class="limite">${limite}${usuarios}</div>
+      ${p.sob_consulta ? '<div class="preco" style="font-size:28px">Sob consulta</div>' : `<div class="preco">R$ ${moeda(p.preco_veiculo)} <small>/veículo por mês</small></div>${precoConta(p)}`}<div class="limite">${limite}${usuarios}</div>
       <ul>${p.recursos.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${botao}</div>`
   }).join('')

@@ -151,7 +151,8 @@ function makePublico() {
 
 // O que vai para o navegador. O Pix só é mostrado depois de conferido de novo (código, valor e recebedor).
 async function faturaPublica(cfg, f, contaVenc) {
-  const dados = { id: f.id, plano: f.plano_nome, meses: f.meses, valor: Number(f.valor), status: f.status, pago: !!f.liberado,
+  const dados = { id: f.id, plano: f.plano_nome, meses: f.meses, valor: Number(f.valor), qtd_veiculos: f.qtd_veiculos ?? null,
+    valor_veiculo: f.valor_veiculo == null ? null : Number(f.valor_veiculo), status: f.status, pago: !!f.liberado,
     liberado_ate: f.liberado_ate, vencimento: f.vencimento, conta_vencimento: contaVenc ?? null };
   if (!f.liberado && f.status === 'PENDING') {
     const seguro = await asaas.pixSeguro(cfg, f);
@@ -165,12 +166,14 @@ function makeAssinatura() {
   const r = express.Router();
 
   r.get('/assinatura', async (req, res) => {
-    const faturas = await querySistema(`SELECT id, plano_nome, valor, status, liberado, liberado_ate, pago_em, created_at FROM faturas
+    const faturas = await querySistema(`SELECT id, plano_nome, valor, qtd_veiculos, valor_veiculo, status, liberado, liberado_ate, pago_em, created_at FROM faturas
       WHERE conta_id = ? ORDER BY id DESC LIMIT 12`, [req.user.conta_id]);
-    res.json({ conta: contaPublica(req.user), email: req.user.email, faturas });
+    // Veículos cadastrados: base da mensalidade (preço por veículo × veículos, respeitando o mínimo do plano)
+    const v = await oneSistema('SELECT COUNT(*)::int n FROM veiculos WHERE conta_id = ?', [req.user.conta_id]);
+    res.json({ conta: contaPublica(req.user), email: req.user.email, veiculos: v.n, faturas });
   });
 
-  // Mensalidade de um plano (1 mês, como no LeandroLoc)
+  // Mensalidade de um plano (1 mês): preço por veículo × veículos cadastrados (no mínimo o mínimo do plano)
   r.post('/pagamento/pix', async (req, res) => {
     if (req.user.interna) throw new HttpError(400, 'A conta do dono do sistema não paga assinatura.');
     const cfg = await asaas.lerConfig();
@@ -179,6 +182,9 @@ function makeAssinatura() {
     if (!plano) throw new HttpError(400, 'Escolha um plano.');
     if (plano.sob_consulta) throw new HttpError(400, 'Este plano é sob consulta. Fale com a nossa equipe.');
     const contaId = req.user.conta_id;
+    const qtd = (await oneSistema('SELECT COUNT(*)::int n FROM veiculos WHERE conta_id = ?', [contaId])).n;
+    const cobrados = planos.veiculosCobrados(qtd, plano.minimo_veiculos);
+    const valor = planos.mensalidade(plano.preco_veiculo, qtd, plano.minimo_veiculos);
 
     // Confere o CPF/CNPJ de quem paga (obrigatório no Asaas)
     let conta = await oneSistema('SELECT * FROM contas WHERE id = ?', [contaId]);
@@ -194,7 +200,7 @@ function makeAssinatura() {
 
     // Reaproveita um Pix em aberto igual (mesmo plano e valor): evita cobranças repetidas
     const aberta = await oneSistema(`SELECT * FROM faturas WHERE conta_id = ? AND plano_id = ? AND ambiente = ? AND status = 'PENDING' AND liberado = 0
-      AND pix_payload IS NOT NULL AND vencimento >= ? AND valor = ? ORDER BY id DESC LIMIT 1`, [contaId, plano.id, cfg.ambiente, today(), plano.preco_mensal]);
+      AND pix_payload IS NOT NULL AND vencimento >= ? AND valor = ? ORDER BY id DESC LIMIT 1`, [contaId, plano.id, cfg.ambiente, today(), valor]);
     if (aberta) {
       const pub = await faturaPublica(cfg, aberta, conta.vencimento);
       if (pub.pix_payload) return res.json(pub);
@@ -203,9 +209,11 @@ function makeAssinatura() {
     if (n >= 10) throw new HttpError(429, 'Muitas cobranças geradas na última hora. Aguarde um pouco e tente de novo.');
 
     const clienteId = await asaas.garantirCliente(cfg, conta);
-    const fatura = await oneSistema(`INSERT INTO faturas (conta_id, plano_id, plano_nome, meses, valor, ambiente, criado_por, descricao)
-      VALUES (?,?,?,1,?,?,?,?) RETURNING *`,
-    [contaId, plano.id, plano.nome, plano.preco_mensal, cfg.ambiente, req.user.id, `MG-TRACK — plano ${plano.nome} (1 mês) — ${conta.nome}`]);
+    const brl = n => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fatura = await oneSistema(`INSERT INTO faturas (conta_id, plano_id, plano_nome, meses, valor, qtd_veiculos, valor_veiculo, ambiente, criado_por, descricao)
+      VALUES (?,?,?,1,?,?,?,?,?,?) RETURNING *`,
+    [contaId, plano.id, plano.nome, valor, cobrados, plano.preco_veiculo, cfg.ambiente, req.user.id,
+      `MG-TRACK — plano ${plano.nome} (1 mês): ${cobrados} veículo(s) × R$ ${brl(plano.preco_veiculo)} — ${conta.nome}`]);
     let pronta;
     try { pronta = await asaas.gerarPix(cfg, fatura, clienteId); } catch (err) {
       await querySistema("UPDATE faturas SET status = 'ERRO' WHERE id = ?", [fatura.id]);

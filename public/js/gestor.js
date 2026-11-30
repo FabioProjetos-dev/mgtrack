@@ -98,7 +98,7 @@ function situacaoConta(c) {
 }
 
 async function formConta(conta, planos, depois) {
-  const opcoesPlano = planos.map(p => [p.id, `${p.nome}${p.preco_mensal ? ' — ' + fmt.money(p.preco_mensal) : ''}`]);
+  const opcoesPlano = planos.map(p => [p.id, `${p.nome}${p.preco_mensal ? ` — ${fmt.money(p.preco_mensal)}/veículo${p.minimo_veiculos ? ` (mín. ${p.minimo_veiculos})` : ''}` : ''}`]);
   const fields = [
     { section: 'Dados da empresa' },
     { name: 'nome', label: 'Nome da empresa', req: true, full: true },
@@ -108,7 +108,8 @@ async function formConta(conta, planos, depois) {
     { section: 'Plano e assinatura' },
     { name: 'plano_id', label: 'Plano', type: 'select', options: opcoesPlano, help: 'Ao escolher, preenche nome, valor e limites.' },
     { name: 'plano_nome', label: 'Nome do plano (como aparece para o cliente)' },
-    { name: 'valor_mensal', label: 'Valor mensal', type: 'money' },
+    { name: 'valor_veiculo', label: 'Valor por veículo (mensal)', type: 'money', help: 'A mensalidade é este valor × veículos cadastrados.' },
+    { name: 'minimo_veiculos', label: 'Mínimo de veículos cobrados', type: 'number', attrs: 'min="0"', help: 'Cobra pelo menos esta quantidade, mesmo com menos veículos.' },
     { name: 'vencimento', label: 'Vencimento da assinatura', type: 'date', help: 'Depois desta data o acesso é bloqueado. Vazio = sem vencimento.' },
     { name: 'limite_veiculos', label: 'Limite de veículos', type: 'number', help: 'Vazio = ilimitado', attrs: 'min="0"' },
     { name: 'limite_usuarios', label: 'Limite de usuários', type: 'number', help: 'Vazio = ilimitado', attrs: 'min="0"' },
@@ -129,7 +130,8 @@ async function formConta(conta, planos, depois) {
         const p = planos.find(x => String(x.id) === form.plano_id.value);
         if (!p) return;
         form.plano_nome.value = p.nome;
-        form.valor_mensal.value = p.preco_mensal ?? '';
+        form.valor_veiculo.value = p.preco_mensal ?? '';
+        form.minimo_veiculos.value = p.minimo_veiculos || '';
         form.limite_veiculos.value = p.limite_veiculos ?? '';
         form.limite_usuarios.value = p.limite_usuarios ?? '';
       });
@@ -258,7 +260,9 @@ Pages.gEmpresas = async el => {
         csv: c => [c.nome, c.responsavel, c.telefone, c.email].filter(Boolean).join(' / ') },
       { t: 'Plano', k: 'plano_nome' },
       { t: 'Cliente desde', k: 'created_at', render: c => fmt.date(c.created_at) },
-      { t: 'Mensalidade', k: 'valor_mensal', cls: 'num', total: true, render: c => fmt.money(c.valor_mensal) },
+      { t: 'Mensalidade', k: 'mensalidade', cls: 'num', total: true, csv: c => String(c.mensalidade ?? '').replace('.', ','),
+        render: c => c.mensalidade == null ? '' : fmt.money(c.mensalidade) + (c.valor_veiculo != null
+          ? `<br><small class="text-muted">${Math.max(c.qtd_veiculos, c.minimo_veiculos || 0, 1)} veíc. × ${fmt.money(c.valor_veiculo)}${c.minimo_veiculos && c.qtd_veiculos < c.minimo_veiculos ? ' (mínimo)' : ''}</small>` : '') },
       { t: 'Vencimento', k: 'vencimento', render: c => fmt.date(c.vencimento) },
       { t: 'Situação', k: 'ativo', render: situacaoConta },
       { t: 'Usuários', k: 'qtd_usuarios', cls: 'num', render: c => comLimite(c.qtd_usuarios, c.limite_usuarios) },
@@ -327,13 +331,14 @@ Pages.gEmpresas = async el => {
 async function formPlano(plano, depois) {
   const r = await gForm({
     title: plano ? 'Editar plano: ' + plano.nome : 'Novo plano', saveText: 'Salvar',
-    before: '<p class="text-muted" style="margin-top:0">Mudanças aqui valem para o site, o cadastro e a página de planos. Empresas que já existem mantêm o preço e os limites atuais até renovarem ou pagarem de novo.</p>',
+    before: '<p class="text-muted" style="margin-top:0">Mudanças aqui valem para o site, o cadastro e a página de planos. A mensalidade é o preço por veículo × veículos cadastrados (respeitando o mínimo). Empresas que já existem mantêm o valor atual até pagarem de novo.</p>',
     values: plano ? { ...plano, recursos: plano.recursos || '' } : { ativo: 1, ordem: 1 },
     fields: [
       { name: 'nome', label: 'Nome do plano', req: true },
       { name: 'ordem', label: 'Ordem no site', type: 'number' },
       { name: 'descricao', label: 'Frase curta', full: true, ph: 'Ex.: Para quem está começando a operar rastreamento.' },
-      { name: 'preco_mensal', label: 'Preço mensal', type: 'money' },
+      { name: 'preco_mensal', label: 'Preço por veículo (mensal)', type: 'money', help: 'A mensalidade é este valor × veículos cadastrados da empresa.' },
+      { name: 'minimo_veiculos', label: 'Mínimo de veículos cobrados', type: 'number', attrs: 'min="0"', help: 'Ex.: 30 → paga no mínimo 30 veículos. Vazio = sem mínimo.' },
       { name: 'sob_consulta', label: 'Preço sob consulta (sem pagamento pelo site)', type: 'checkbox' },
       { name: 'limite_veiculos', label: 'Limite de veículos', type: 'number', help: 'Vazio = ilimitado', attrs: 'min="0"' },
       { name: 'limite_usuarios', label: 'Limite de usuários', type: 'number', help: 'Vazio = ilimitado', attrs: 'min="0"' },
@@ -355,7 +360,8 @@ Pages.gPlanos = async el => {
     cols: [
       { t: 'Ordem', k: 'ordem', cls: 'num' },
       { t: 'Plano', k: 'nome', render: p => `<b>${esc(p.nome)}</b>${p.destaque ? ' ' + lbl('Destaque', 'warning') : ''}<br><small class="text-muted">${esc(p.descricao || '')}</small>` },
-      { t: 'Preço', k: 'preco_mensal', cls: 'num', render: p => p.sob_consulta ? 'Sob consulta' : fmt.money(p.preco_mensal) },
+      { t: 'Preço por veículo', k: 'preco_mensal', cls: 'num', render: p => p.sob_consulta ? 'Sob consulta' : fmt.money(p.preco_mensal) },
+      { t: 'Mínimo', k: 'minimo_veiculos', cls: 'num', render: p => p.minimo_veiculos ? `${p.minimo_veiculos} veíc. (${fmt.money(p.preco_mensal * p.minimo_veiculos)}/mês)` : '—' },
       { t: 'Veículos', k: 'limite_veiculos', cls: 'num', render: p => p.limite_veiculos ?? 'ilimitado' },
       { t: 'Usuários', k: 'limite_usuarios', cls: 'num', render: p => p.limite_usuarios ?? 'ilimitado' },
       { t: 'Empresas', k: 'empresas', cls: 'num' },

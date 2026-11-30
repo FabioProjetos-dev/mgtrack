@@ -55,6 +55,10 @@ function makeGestor() {
 
   /* ---------- Resumo ---------- */
 
+  // Mensalidade de uma conta: valor por veículo × maior entre veículos cadastrados e o mínimo (contas antigas: valor mensal fixo)
+  const MENSALIDADE = a => `CASE WHEN ${a}.valor_veiculo IS NOT NULL THEN ROUND(${a}.valor_veiculo * GREATEST(
+      (SELECT COUNT(*) FROM veiculos v WHERE v.conta_id = ${a}.id), COALESCE(${a}.minimo_veiculos, 0), 1), 2) ELSE ${a}.valor_mensal END`;
+
   r.get('/resumo', async (req, res) => {
     const hj = today();
     const s = await oneSistema(`SELECT COUNT(*)::int total,
@@ -63,7 +67,7 @@ function makeGestor() {
         COUNT(*) FILTER (WHERE ativo = 0)::int bloqueadas,
         COUNT(*) FILTER (WHERE ativo = 1 AND vencimento < ?)::int vencidas,
         COUNT(*) FILTER (WHERE ativo = 1 AND vencimento BETWEEN ? AND ?::date + 7)::int vencendo,
-        COALESCE(SUM(valor_mensal) FILTER (WHERE ativo = 1 AND em_teste = 0 AND (vencimento IS NULL OR vencimento >= ?)), 0) receita_mensal
+        COALESCE(SUM(${MENSALIDADE('contas')}) FILTER (WHERE ativo = 1 AND em_teste = 0 AND (vencimento IS NULL OR vencimento >= ?)), 0) receita_mensal
       FROM contas WHERE interna = 0`, [hj, hj, hj, hj, hj, hj]);
     const u = await oneSistema('SELECT COUNT(*)::int n FROM usuarios u JOIN contas c ON c.id = u.conta_id WHERE c.interna = 0 AND u.ativo = 1');
     res.json({ ...s, usuarios: u.n });
@@ -73,12 +77,13 @@ function makeGestor() {
 
   const CAMPOS_CONTA = {
     nome: 'text', documento: 'text', responsavel: 'text', email: 'text', telefone: 'text', cidade: 'text',
-    plano_id: 'int', plano_nome: 'text', valor_mensal: 'num', vencimento: 'date', limite_veiculos: 'int', limite_usuarios: 'int',
+    plano_id: 'int', plano_nome: 'text', valor_mensal: 'num', valor_veiculo: 'num', minimo_veiculos: 'int', vencimento: 'date', limite_veiculos: 'int', limite_usuarios: 'int',
     ativo: 'bool', em_teste: 'bool', observacoes: 'text',
   };
   const SELECT_CONTAS = `SELECT c.*,
       (SELECT COUNT(*)::int FROM usuarios u WHERE u.conta_id = c.id AND u.ativo = 1) qtd_usuarios,
       (SELECT COUNT(*)::int FROM veiculos v WHERE v.conta_id = c.id) qtd_veiculos,
+      ${MENSALIDADE('c')} mensalidade,
       (SELECT COUNT(*)::int FROM contratos k WHERE k.conta_id = c.id AND k.status = 'Ativo') contratos_ativos,
       (SELECT MAX(u.ultimo_acesso) FROM usuarios u WHERE u.conta_id = c.id) ultimo_acesso,
       (SELECT COUNT(*)::int FROM usuarios u WHERE u.conta_id = c.id AND u.ativo = 1 AND COALESCE(u.termos_versao, 0) < ?) termos_pendentes
@@ -103,7 +108,8 @@ function makeGestor() {
     const p = await planos.buscar(d.plano_id);
     if (!p) throw new HttpError(400, 'Plano não encontrado.');
     if (!('plano_nome' in d) || !d.plano_nome) d.plano_nome = p.nome;
-    if (!('valor_mensal' in body)) d.valor_mensal = p.preco_mensal;
+    if (!('valor_veiculo' in body)) d.valor_veiculo = p.preco_veiculo;
+    if (!('minimo_veiculos' in body)) d.minimo_veiculos = p.minimo_veiculos || null;
     if (!('limite_veiculos' in body)) d.limite_veiculos = p.limite_veiculos;
     if (!('limite_usuarios' in body)) d.limite_usuarios = p.limite_usuarios;
   }
@@ -229,7 +235,7 @@ function makeGestor() {
   /* ---------- Planos (aparecem no site, no cadastro e na página de planos) ---------- */
 
   const CAMPOS_PLANO = {
-    nome: 'text', descricao: 'text', preco_mensal: 'num', sob_consulta: 'bool', limite_veiculos: 'int',
+    nome: 'text', descricao: 'text', preco_mensal: 'num', minimo_veiculos: 'int', sob_consulta: 'bool', limite_veiculos: 'int',
     limite_usuarios: 'int', recursos: 'text', destaque: 'bool', ordem: 'int', ativo: 'bool',
   };
 
@@ -241,7 +247,7 @@ function makeGestor() {
   async function salvarPlano(req, id) {
     const d = limpar(req.body, CAMPOS_PLANO);
     if ((!id || 'nome' in d) && !d.nome) throw new HttpError(400, 'Informe o nome do plano.');
-    if (!d.sob_consulta && 'preco_mensal' in d && !(d.preco_mensal > 0)) throw new HttpError(400, 'Informe o preço mensal ou marque "sob consulta".');
+    if (!d.sob_consulta && 'preco_mensal' in d && !(d.preco_mensal > 0)) throw new HttpError(400, 'Informe o preço por veículo ou marque "sob consulta".');
     if (!Object.keys(d).length) throw new HttpError(400, 'Nenhum dado enviado.');
     const p = id
       ? await oneSistema(`UPDATE planos SET ${sets(d)} WHERE id = ? RETURNING *`, [...Object.values(d), id])

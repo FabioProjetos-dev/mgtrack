@@ -192,11 +192,12 @@ async function aplicarStatus(faturaId, status) {
       FROM alvo WHERE faturas.id = alvo.id AND faturas.liberado = 0 RETURNING faturas.*
     ), cta AS (
       UPDATE contas SET vencimento = alvo.ate, em_teste = 0, plano_id = fat.plano_id, plano_nome = fat.plano_nome,
-        valor_mensal = fat.valor / fat.meses, limite_veiculos = ?, limite_usuarios = ?
+        valor_mensal = fat.valor / fat.meses, limite_veiculos = ?, limite_usuarios = ?,
+        valor_veiculo = COALESCE(fat.valor_veiculo, contas.valor_veiculo), minimo_veiculos = ?::int
       FROM alvo JOIN fat ON fat.id = alvo.id WHERE contas.id = alvo.conta_id RETURNING contas.id
     )
     SELECT fat.*, (SELECT COUNT(*) FROM cta) contas_atualizadas FROM fat`,
-  [f.id, status, now(), now(), plano ? plano.limite_veiculos : null, plano ? plano.limite_usuarios : null]);
+  [f.id, status, now(), now(), plano ? plano.limite_veiculos : null, plano ? plano.limite_usuarios : null, plano ? plano.minimo_veiculos || null : null]);
   if (!paga) return oneSistema('SELECT * FROM faturas WHERE id = ?', [f.id]); // outra requisição liberou antes
   console.log(`[asaas] fatura ${f.id} paga: conta ${f.conta_id} liberada até ${paga.liberado_ate}`);
   await auditar('pagamento_liberado', f.conta_id, { fatura: f.id, asaas: f.asaas_id, valor: f.valor, ate: paga.liberado_ate, status });

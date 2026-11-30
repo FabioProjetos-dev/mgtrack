@@ -156,7 +156,10 @@ const SYSTEM_TABLES = {
 };
 // Colunas fora do esquema de telas (não aparecem nos formulários do CRUD)
 const EXTRA_COLS = {
-  contas: { observacoes: 'TEXT' },
+  // Cobrança por veículo: valor_veiculo × maior entre (veículos cadastrados) e minimo_veiculos
+  contas: { observacoes: 'TEXT', valor_veiculo: 'NUMERIC(12,2)', minimo_veiculos: 'INTEGER' },
+  planos: { minimo_veiculos: 'INTEGER' },
+  faturas: { qtd_veiculos: 'INTEGER', valor_veiculo: 'NUMERIC(12,2)' },
   // gestor = 1: acessa o painel do gestor (só usuários da conta do dono)
   usuarios: { gestor: 'INTEGER NOT NULL DEFAULT 0', termos_versao: 'INTEGER', ultimo_acesso: 'TIMESTAMP(0)' },
 };
@@ -229,8 +232,8 @@ async function semearPlanos() {
   const { iniciais } = require('./planos');
   let ordem = 0;
   for (const p of iniciais()) {
-    await querySistema(`INSERT INTO planos (nome, descricao, preco_mensal, limite_veiculos, limite_usuarios, recursos, destaque, ordem, ativo)
-      VALUES (?,?,?,?,?,?,?,?,1)`, [p.nome, p.descricao, p.preco_mensal, p.limite_veiculos, p.limite_usuarios, p.recursos.join('\n'), p.destaque ? 1 : 0, ++ordem]);
+    await querySistema(`INSERT INTO planos (nome, descricao, preco_mensal, minimo_veiculos, limite_veiculos, limite_usuarios, recursos, destaque, ordem, ativo)
+      VALUES (?,?,?,?,?,?,?,?,?,1)`, [p.nome, p.descricao, p.preco_mensal, p.minimo_veiculos, p.limite_veiculos, p.limite_usuarios, p.recursos.join('\n'), p.destaque ? 1 : 0, ++ordem]);
   }
 }
 

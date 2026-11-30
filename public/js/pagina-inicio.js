@@ -56,7 +56,9 @@ fetch('/api/publico').then(r => r.json()).then(d => {
   lista.innerHTML = d.planos.map(p => {
     const limite = p.limite_veiculos ? `Até ${p.limite_veiculos} veículos` : 'Veículos ilimitados'
     const usuarios = p.limite_usuarios ? ` · ${p.limite_usuarios} usuário${p.limite_usuarios > 1 ? 's' : ''}` : ' · usuários ilimitados'
-    const preco = p.sob_consulta ? '<div class="preco" style="font-size:28px">Sob consulta</div>' : `<div class="preco">R$ ${moeda(p.preco_mensal)} <small>/mês</small></div>`
+    const preco = p.sob_consulta ? '<div class="preco" style="font-size:28px">Sob consulta</div>'
+      : `<div class="preco">R$ ${moeda(p.preco_veiculo)} <small>/veículo por mês</small></div>`
+        + (p.minimo_veiculos ? `<div class="minimo">Mínimo de ${p.minimo_veiculos} veículos (a partir de R$ ${moeda(p.preco_veiculo * p.minimo_veiculos)}/mês)</div>` : '')
     const botao = p.sob_consulta
       ? `<a class="bt bt-escuro bt-bloco" href="${whats ? esc(whats) : '#duvidas'}" ${whats ? 'target="_blank" rel="noopener"' : ''}>Solicitar proposta</a>`
       : d.cadastro_aberto
