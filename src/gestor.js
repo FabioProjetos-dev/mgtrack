@@ -10,6 +10,7 @@ const asaas = require('./asaas');
 const planos = require('./planos');
 const plataforma = require('./plataforma');
 const site = require('./site');
+const { makeLeandrolocGestor } = require('./leandroloc');
 const { makeFinanceiroGestor } = require('./financeiro-gestor');
 
 const txt = v => { const s = String(v ?? '').trim(); return s || null; };
@@ -52,6 +53,7 @@ function makeGestor() {
 
   // Financeiro próprio do gestor (contas a receber/pagar, caixa e bancos, categorias, fornecedores)
   r.use('/financeiro', makeFinanceiroGestor());
+  r.use('/leandroloc', makeLeandrolocGestor());
 
   /* ---------- Resumo ---------- */
 

@@ -1,31 +1,34 @@
-// Dashboard de Gestão: alterna entre os dados do MG-TRACK e os da locadora no LeandroLoc (ver src/leandroloc.js)
-const dashMgtrack = Pages.dashGestao;
-const FONTE_KEY = 'mg.dashFonte';
-
-Pages.dashGestao = async el => {
-  let fonte = 'mgtrack';
-  try { if (localStorage.getItem(FONTE_KEY) === 'leandroloc') fonte = 'leandroloc'; } catch { /* sem armazenamento */ }
-  el.innerHTML = `<div class="fonte-switch" role="group" aria-label="Dados exibidos no dashboard">
-      <button type="button" data-fonte="mgtrack"><i class="fa fa-location-crosshairs"></i> MG-TRACK</button>
-      <button type="button" data-fonte="leandroloc"><i class="fa fa-motorcycle"></i> LeandroLoc</button></div>
-    <div data-dash></div>`;
-  async function mostrar() {
-    $$('[data-fonte]', el).forEach(b => { const on = b.dataset.fonte === fonte; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    // Caixa nova a cada troca: uma resposta atrasada da outra fonte não aparece na tela
-    const caixa = document.createElement('div');
-    caixa.dataset.dash = '';
-    $('[data-dash]', el).replaceWith(caixa);
-    try { await (fonte === 'leandroloc' ? dashLeandroloc(caixa) : dashMgtrack(caixa)); }
-    catch (e) { if (caixa.isConnected) caixa.innerHTML = `<div class="alert alert-danger"><i class="fa fa-triangle-exclamation"></i><div>${esc(e.message)}</div></div>`; }
-  }
-  $$('[data-fonte]', el).forEach(b => b.onclick = () => {
-    if (b.dataset.fonte === fonte) return;
-    fonte = b.dataset.fonte;
-    try { localStorage.setItem(FONTE_KEY, fonte); } catch { /* sem armazenamento */ }
-    mostrar();
-  });
-  await mostrar();
-};
+// Interruptor MG-TRACK | LeandroLoc (ver src/leandroloc.js):
+//  - empresa: Dashboard de Gestão ↔ painel da locadora
+//  - gestor: Empresas clientes do MG-TRACK ↔ empresas clientes do LeandroLoc (só leitura)
+function comInterruptor(chaveLocal, telaMgtrack, telaLeandroloc) {
+  return async el => {
+    let fonte = 'mgtrack';
+    try { if (localStorage.getItem(chaveLocal) === 'leandroloc') fonte = 'leandroloc'; } catch { /* sem armazenamento */ }
+    el.innerHTML = `<div class="fonte-switch" role="group" aria-label="Dados exibidos">
+        <button type="button" data-fonte="mgtrack"><i class="fa fa-location-crosshairs"></i> MG-TRACK</button>
+        <button type="button" data-fonte="leandroloc"><i class="fa fa-motorcycle"></i> LeandroLoc</button></div>
+      <div data-dash></div>`;
+    async function mostrar() {
+      $$('[data-fonte]', el).forEach(b => { const on = b.dataset.fonte === fonte; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      // Caixa nova a cada troca: uma resposta atrasada da outra fonte não aparece na tela
+      const caixa = document.createElement('div');
+      caixa.dataset.dash = '';
+      $('[data-dash]', el).replaceWith(caixa);
+      try { await (fonte === 'leandroloc' ? telaLeandroloc(caixa) : telaMgtrack(caixa)); }
+      catch (e) { if (caixa.isConnected) caixa.innerHTML = `<div class="alert alert-danger"><i class="fa fa-triangle-exclamation"></i><div>${esc(e.message)}</div></div>`; }
+    }
+    $$('[data-fonte]', el).forEach(b => b.onclick = () => {
+      if (b.dataset.fonte === fonte) return;
+      fonte = b.dataset.fonte;
+      try { localStorage.setItem(chaveLocal, fonte); } catch { /* sem armazenamento */ }
+      mostrar();
+    });
+    await mostrar();
+  };
+}
+Pages.dashGestao = comInterruptor('mg.dashFonte', Pages.dashGestao, dashLeandroloc);
+Pages.gEmpresas = comInterruptor('mg.gestorFonte', Pages.gEmpresas, gestorLeandroloc);
 
 async function dashLeandroloc(el) {
   el.innerHTML = '<div class="loading">Carregando dados do LeandroLoc...</div>';
@@ -111,6 +114,85 @@ function formConectarLeandroloc(el) {
       const r = await api('/leandroloc/conectar', { method: 'POST', body: { chave: e.target.chave.value } });
       toast(`Conectado à empresa ${r.empresa}.`);
       await dashLeandroloc(el);
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
+  };
+}
+
+/* ───────────── Gestor: empresas clientes da plataforma LeandroLoc ───────────── */
+
+async function gestorLeandroloc(el) {
+  el.innerHTML = '<div class="loading">Carregando dados do LeandroLoc...</div>';
+  const r = await gApi('/leandroloc/painel');
+  if (!r.conectado) return formConectarGestor(el, r.url);
+  const rodape = `<p class="text-muted" style="margin-top:14px"><i class="fa fa-link"></i> Dados da plataforma LeandroLoc, só para leitura.
+    ${r.url ? `<a href="${esc(r.url)}/app.html" target="_blank" rel="noopener">Abrir o painel do LeandroLoc</a> ·` : ''} <a href="javascript:void 0" data-desconectar>Desconectar</a></p>`;
+  const ligarDesconectar = () => { $('[data-desconectar]', el).onclick = async () => {
+    if (!await confirmDialog('Desconectar da plataforma LeandroLoc? As integrações das empresas não mudam.', { okText: 'Desconectar', danger: true })) return;
+    try { await gApi('/leandroloc/conectar', { method: 'DELETE' }); toast('Integração removida.'); await gestorLeandroloc(el); } catch (e) { toast(e.message, true); }
+  }; };
+  if (r.erro) {
+    el.innerHTML = `<div class="alert alert-danger"><i class="fa fa-triangle-exclamation"></i><div class="grow">${esc(r.erro)}</div>
+      <button class="btn btn-outline btn-sm" data-denovo>Tentar de novo</button></div>${rodape}`;
+    $('[data-denovo]', el).onclick = () => gestorLeandroloc(el).catch(e => toast(e.message, true));
+    return ligarDesconectar();
+  }
+  const s = r.resumo;
+  el.innerHTML = `<div class="stats">${
+    gStat('green', 'fa-building-circle-check', s.ativas, `Empresas ativas (${s.total} no total)`)
+    + gStat('blue', 'fa-sack-dollar', fmt.money(s.receita_mensal), 'Receita mensal recorrente')
+    + gStat('cyan', 'fa-gift', s.em_teste, 'Em teste grátis')
+    + gStat(s.vencendo ? 'yellow' : 'dark', 'fa-hourglass-half', s.vencendo, 'Vencem em 7 dias')
+    + gStat(s.vencidas ? 'red' : 'dark', 'fa-calendar-xmark', s.vencidas, 'Vencidas')
+    + gStat('dark', 'fa-ban', s.bloqueadas, 'Bloqueadas')
+    + gStat('purple', 'fa-users', s.usuarios, 'Usuários ativos')}</div>
+    ${portlet({ title: 'Empresas clientes do LeandroLoc', icon: 'fa-building', body: `
+      ${gToolbar(`<div class="search-box"><i class="fa fa-search"></i><input class="input input-sm" data-q placeholder="Nome, responsável, CNPJ, e-mail"></div>
+        <select class="input input-sm" data-sit><option value="">Situação: todas</option>${['Ativa', 'Em teste', 'Teste encerrado', 'Vence em breve', 'Vencida', 'Bloqueada'].map(x => `<option>${x}</option>`).join('')}</select>`)}
+      <div data-tabela></div>` })}${rodape}`;
+  const tabela = gTable($('[data-tabela]', el), {
+    cols: [
+      { t: 'Empresa', k: 'nome', render: c => `<b>${esc(c.nome)}</b>${c.origem === 'site' ? ' ' + lbl('Site', 'info') : ''}<br><small class="text-muted">${esc([c.responsavel, c.telefone, c.email].filter(Boolean).join(' · '))}</small>` },
+      { t: 'Plano', k: 'plano' },
+      { t: 'Cliente desde', k: 'criado_em', render: c => fmt.date(c.criado_em) },
+      { t: 'Mensalidade', k: 'valor_mensal', cls: 'num', total: true, render: c => fmt.money(c.valor_mensal) },
+      { t: 'Vencimento', k: 'vencimento', render: c => fmt.date(c.vencimento) },
+      { t: 'Situação', k: 'ativo', render: situacaoConta },
+      { t: 'Usuários', k: 'qtd_usuarios', cls: 'num', render: c => comLimite(c.qtd_usuarios, c.limite_usuarios) },
+      { t: 'Veículos', k: 'qtd_veiculos', cls: 'num', render: c => comLimite(c.qtd_veiculos, c.limite_veiculos) },
+      { t: 'Contratos ativos', k: 'contratos_ativos', cls: 'num' },
+      { t: 'Último acesso', k: 'ultimo_acesso', render: c => c.ultimo_acesso ? esc(new Date(c.ultimo_acesso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="text-muted">nunca</span>' },
+    ],
+    empty: 'Nenhuma empresa encontrada.',
+  });
+  const filtrar = () => {
+    const q = $('[data-q]', el).value.trim().toLowerCase(), sit = $('[data-sit]', el).value;
+    tabela.update(r.empresas.filter(c => (!q || `${c.nome} ${c.responsavel || ''} ${c.documento || ''} ${c.email || ''}`.toLowerCase().includes(q))
+      && (!sit || textoPuro(situacaoConta(c)) === sit)));
+  };
+  $('[data-q]', el).oninput = filtrar;
+  $('[data-sit]', el).onchange = filtrar;
+  filtrar();
+  ligarDesconectar();
+}
+
+function formConectarGestor(el, url) {
+  el.innerHTML = portlet({ title: 'Conectar à plataforma LeandroLoc', icon: 'fa-link', body: `<form data-form style="max-width:640px">
+    <p>Veja aqui os indicadores e as empresas clientes do LeandroLoc, só para leitura.</p>
+    ${url ? '' : '<div class="alert alert-warn"><i class="fa fa-triangle-exclamation"></i><div>Antes, informe o <b>Endereço do LeandroLoc</b> em <a href="#/gestor/config/">Configurações</a>.</div></div>'}
+    <ol style="line-height:1.8;padding-left:20px">
+      <li>No LeandroLoc, entre com o login do dono da plataforma e abra <b>Configurações → Painel do gestor do MG-TRACK</b>.</li>
+      <li>Clique em <b>Gerar chave</b>, copie e cole abaixo.</li></ol>
+    <label class="lb">Chave do gestor <span class="req">*</span></label>
+    <input class="input" type="password" name="chave" autocomplete="off" placeholder="glpl_..." required>
+    <p style="margin-top:16px"><button class="btn btn-primary"><i class="fa fa-link"></i> Conectar</button></p></form>` });
+  $('[data-form]', el).onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button', e.target);
+    btn.disabled = true;
+    try {
+      await gApi('/leandroloc/conectar', { method: 'POST', body: { chave: e.target.chave.value } });
+      toast('Conectado ao LeandroLoc.');
+      await gestorLeandroloc(el);
     } catch (err) { toast(err.message, true); btn.disabled = false; }
   };
 }

@@ -37,6 +37,8 @@ No **Dashboard de Gestão**, o interruptor **MG-TRACK | LeandroLoc** alterna ent
 1. **Gestor**: em **Configurações**, informe o **Endereço do LeandroLoc**. No painel da plataforma do LeandroLoc, informe o endereço do MG-TRACK.
 2. **Empresa**: no LeandroLoc, em **Configurações → Rastreamento — MG-TRACK**, gere a chave. No MG-TRACK, escolha **LeandroLoc** no dashboard e cole.
 
+3. **Gestor, para ver os números da plataforma**: o mesmo interruptor aparece em **Empresas clientes**. Gere a chave no painel da plataforma do LeandroLoc (**Configurações → Painel do gestor do MG-TRACK**) e cole ali. Mostra indicadores e empresas do LeandroLoc, só para leitura.
+
 O LeandroLoc busca em `GET /api/integracao/leandroloc/veiculos` os km dos veículos, ligados pela placa, para os contratos e avisos por km. Os km são a distância total calculada pelo Traccar (`totalDistance`); rastreadores que usam só `/api/integracao/posicoes` não são medidos. A chave fica cifrada como a do Asaas. Código: `src/leandroloc.js` e `public/js/locadora.js`.
 
 ## Validar antes de publicar (beta → main)

@@ -15,12 +15,12 @@ const { situacao } = require('./sessao');
 const hash = chave => crypto.createHash('sha256').update(chave).digest('hex');
 const config = conta => oneSistema('SELECT * FROM leandroloc_config WHERE conta_id = ?', [conta]);
 
-async function buscarPainel(chave) {
+async function buscarPainel(chave, rota = 'painel') {
   const { leandroloc_url: base } = await plataforma.lerConfig();
   if (!base) throw new HttpError(400, 'O endereço do LeandroLoc ainda não foi definido pelo suporte do MG-TRACK.');
   let r;
   try {
-    r = await fetch(base + '/api/integracao/mgtrack/painel', {
+    r = await fetch(base + '/api/integracao/mgtrack/' + rota, {
       headers: { Authorization: 'Bearer ' + chave, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(20000),
     });
   } catch (e) {
@@ -32,6 +32,44 @@ async function buscarPainel(chave) {
     throw new HttpError(502, j?.mensagem || `Resposta inválida do LeandroLoc (HTTP ${r.status}). Confira o endereço configurado.`);
   }
   return j;
+}
+
+// Painel do gestor: indicadores e empresas da plataforma LeandroLoc (montado em /api/gestor, só gestores).
+// Usa a chave "glpl_" gerada pelo dono do LeandroLoc, guardada cifrada na tabela plataforma.
+const CHAVE_GESTOR = 'leandroloc_gestor_cifrada';
+function makeLeandrolocGestor() {
+  const r = express.Router();
+
+  r.get('/painel', async (req, res) => {
+    const cifrada = await plataforma.valor(CHAVE_GESTOR);
+    const { leandroloc_url: url } = await plataforma.lerConfig();
+    if (!cifrada) return res.json({ conectado: false, url });
+    try {
+      const chave = asaas.decifrar(cifrada);
+      if (!chave) throw new HttpError(502, 'A chave salva não pôde ser lida. Desconecte e cole a chave de novo.');
+      res.json({ conectado: true, url, ...(await buscarPainel(chave, 'plataforma')).dados });
+    } catch (e) {
+      if (!e.status) throw e;
+      res.json({ conectado: true, url, erro: e.message });
+    }
+  });
+
+  r.post('/conectar', async (req, res) => {
+    const chave = String(req.body?.chave || '').trim();
+    if (!/^glpl_[\w-]{20,100}$/.test(chave)) throw new HttpError(400, 'Cole a chave do gestor, gerada no painel da plataforma do LeandroLoc em Configurações (começa com "glpl_").');
+    await buscarPainel(chave, 'plataforma');
+    await plataforma.salvar({ [CHAVE_GESTOR]: asaas.cifrar(chave) });
+    await asaas.auditar('leandroloc_gestor_conectado', null, null, req);
+    res.json({ ok: true });
+  });
+
+  r.delete('/conectar', async (req, res) => {
+    await plataforma.salvar({ [CHAVE_GESTOR]: null });
+    await asaas.auditar('leandroloc_gestor_desconectado', null, null, req);
+    res.json({ ok: true });
+  });
+
+  return r;
 }
 
 // Rotas do usuário logado
@@ -95,4 +133,4 @@ function makeLeandrolocPublico() {
   return r;
 }
 
-module.exports = { makeLeandroloc, makeLeandrolocPublico };
+module.exports = { makeLeandrolocGestor, makeLeandroloc, makeLeandrolocPublico };
