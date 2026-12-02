@@ -38,6 +38,7 @@ function toRecord(dev, pos) {
     vel: Math.round((pos.speed || 0) * KNOT * 10) / 10,
     ign: ign === undefined ? null : ign ? 1 : 0,
     odo: pos.attributes?.odometer > 0 ? Math.round(pos.attributes.odometer / 100) / 10 : null, // odômetro informado pelo aparelho (m → km)
+    km: pos.attributes?.totalDistance >= 0 ? Math.round(pos.attributes.totalDistance) / 1000 : null, // distância total calculada pelo Traccar (m → km)
     posicao: toBrt(pos.fixTime),
     conexao: toBrt(dev.lastUpdate || pos.serverTime),
   };
@@ -46,9 +47,11 @@ function toRecord(dev, pos) {
 async function applyRecords(recs) {
   if (!recs.length) return 0;
   const rows = await query(`UPDATE veiculos v SET lat = x.lat, lng = x.lng, velocidade = x.vel, ignicao = COALESCE(x.ign, v.ignicao),
-      odometro = COALESCE(x.odo, v.odometro), ultima_posicao = x.posicao, ultima_conexao = GREATEST(x.conexao, v.ultima_conexao)
+      odometro = COALESCE(x.odo, v.odometro), ultima_posicao = x.posicao, ultima_conexao = GREATEST(x.conexao, v.ultima_conexao),
+      km_gps = COALESCE(x.km, v.km_gps), km_gps_imei = CASE WHEN x.km IS NULL THEN v.km_gps_imei ELSE x.imei END,
+      km_gps_em = CASE WHEN x.km IS NULL THEN v.km_gps_em ELSE x.posicao END
     FROM equipamentos e, jsonb_to_recordset(?::jsonb) AS x(imei TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, vel DOUBLE PRECISION,
-      ign INTEGER, odo DOUBLE PRECISION, posicao TIMESTAMP, conexao TIMESTAMP)
+      ign INTEGER, odo DOUBLE PRECISION, km DOUBLE PRECISION, posicao TIMESTAMP, conexao TIMESTAMP)
     WHERE e.id = v.equipamento_id AND e.imei = x.imei AND (v.ultima_posicao IS NULL OR x.posicao >= v.ultima_posicao)
     RETURNING v.id`, [JSON.stringify(recs)]);
   return rows.length;

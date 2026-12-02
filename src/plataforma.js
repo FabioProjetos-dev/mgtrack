@@ -22,6 +22,7 @@ function config(p) {
     suporte_contato: p.suporte_contato ?? process.env.SUPORTE_CONTATO ?? '',
     whatsapp: String(p.whatsapp ?? process.env.WHATSAPP_SUPORTE ?? '').replace(/\D/g, ''),
     cadastro_aberto: (p.cadastro_aberto ?? process.env.CADASTRO_ABERTO) !== 'false',
+    leandroloc_url: p.leandroloc_url ?? '',
     dias_teste: Math.min(Math.max(dias || 7, 1), 90),
   };
 }

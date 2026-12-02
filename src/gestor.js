@@ -174,7 +174,7 @@ function makeGestor() {
     if (!c) throw new HttpError(404, 'Empresa não encontrada.');
     if (txt(req.query.confirmacao) !== c.nome) throw new HttpError(400, 'Digite o nome exato da empresa para confirmar a exclusão.');
     await querySistema('DELETE FROM sessoes WHERE usuario_id IN (SELECT id FROM usuarios WHERE conta_id = ?)', [id]);
-    for (const t of [...TENANT, 'faturas', 'termos_aceites']) await querySistema(`DELETE FROM ${t} WHERE conta_id = ?`, [id]);
+    for (const t of [...TENANT, 'faturas', 'termos_aceites', 'leandroloc_config']) await querySistema(`DELETE FROM ${t} WHERE conta_id = ?`, [id]);
     await querySistema('DELETE FROM contas WHERE id = ?', [id]);
     await asaas.auditar('conta_excluida', null, { id, nome: c.nome }, req);
     res.json({ ok: true });
@@ -298,6 +298,16 @@ function makeGestor() {
     if (b.cadastro_aberto !== undefined) v.cadastro_aberto = bool(b.cadastro_aberto) ? 'true' : 'false';
     if (b.suporte_contato !== undefined) v.suporte_contato = String(b.suporte_contato || '').trim().slice(0, 200);
     if (b.whatsapp !== undefined) v.whatsapp = String(b.whatsapp || '').replace(/\D/g, '').slice(0, 20);
+    if (b.leandroloc_url !== undefined) {
+      const s = String(b.leandroloc_url || '').trim();
+      let u = null;
+      if (s) {
+        try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch { throw new HttpError(400, 'Endereço do LeandroLoc inválido.'); }
+        const local = ['localhost', '127.0.0.1'].includes(u.hostname) && !process.env.VERCEL;
+        if (u.protocol !== 'https:' && !local) throw new HttpError(400, 'O endereço do LeandroLoc precisa começar com https://.');
+      }
+      v.leandroloc_url = u ? u.origin : '';
+    }
     await plataforma.salvar(v);
     res.json(await plataforma.lerConfig());
   });

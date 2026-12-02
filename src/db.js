@@ -151,6 +151,9 @@ const SYSTEM_TABLES = {
   // Registro de aceite do Termo de Uso (prova do consentimento)
   termos_aceites: `id SERIAL PRIMARY KEY, usuario_id INTEGER, conta_id INTEGER, nome TEXT, email TEXT, versao INTEGER NOT NULL, ip TEXT, navegador TEXT,
     aceito_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Conta ligada a uma empresa do LeandroLoc (ver src/leandroloc.js)
+  leandroloc_config: `conta_id INTEGER PRIMARY KEY, chave_cifrada TEXT NOT NULL, chave_hash TEXT NOT NULL UNIQUE, empresa_nome TEXT,
+    conectado_em TIMESTAMP(0) DEFAULT ${NOW}`,
   // Logo e imagem principal do site público
   site_imagens: `chave TEXT PRIMARY KEY, mime TEXT NOT NULL, dados BYTEA NOT NULL, atualizado_em TIMESTAMP(0) DEFAULT ${NOW}`,
 };
@@ -160,6 +163,8 @@ const EXTRA_COLS = {
   contas: { observacoes: 'TEXT', valor_veiculo: 'NUMERIC(12,2)', minimo_veiculos: 'INTEGER' },
   planos: { minimo_veiculos: 'INTEGER' },
   faturas: { qtd_veiculos: 'INTEGER', valor_veiculo: 'NUMERIC(12,2)' },
+  // Distância total do rastreador calculada pelo Traccar (km), de qual IMEI veio e quando — enviada ao LeandroLoc
+  veiculos: { km_gps: 'DOUBLE PRECISION', km_gps_imei: 'TEXT', km_gps_em: 'TIMESTAMP(0)' },
   // gestor = 1: acessa o painel do gestor (só usuários da conta do dono)
   usuarios: { gestor: 'INTEGER NOT NULL DEFAULT 0', termos_versao: 'INTEGER', ultimo_acesso: 'TIMESTAMP(0)' },
 };

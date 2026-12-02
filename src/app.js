@@ -10,6 +10,7 @@ const traccar = require('./traccar');
 const { cookies, criarSessao, encerrarSessao, usuarioDaSessao, situacao, contaPublica } = require('./sessao');
 const { makePublico, makeAssinatura } = require('./assinatura');
 const { makeGestor } = require('./gestor');
+const { makeLeandroloc, makeLeandrolocPublico } = require('./leandroloc');
 const plataforma = require('./plataforma');
 
 const app = express();
@@ -48,6 +49,9 @@ app.post('/api/login', async (req, res) => {
 
 // Site público (planos, cadastro, termo) e webhook do Asaas — sem login
 app.use('/api', makePublico());
+
+// LeandroLoc busca os km dos veículos (autenticado pela chave da conta)
+app.use('/api/integracao/leandroloc', makeLeandrolocPublico());
 
 // Integração com rastreadores (autenticada por token próprio, não por sessão)
 app.use('/api/integracao', makeIntegration());
@@ -118,6 +122,7 @@ app.get('/api/traccar/status', async (req, res) => {
   res.json(st);
 });
 
+app.use('/api', makeLeandroloc());
 app.use('/api', makeCrud());
 app.use('/api', makeDashboard());
 app.use('/api', makeReports());

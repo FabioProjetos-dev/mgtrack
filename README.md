@@ -30,6 +30,15 @@ usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só
 
 > As variáveis `ADMIN_LOGIN` e `ADMIN_PASSWORD` só valem na **primeira** inicialização, enquanto o banco ainda não tem usuários.
 
+## Integração com o LeandroLoc
+
+No **Dashboard de Gestão**, o interruptor **MG-TRACK | LeandroLoc** alterna entre os dados do rastreamento e o painel da locadora (frota, contratos, financeiro).
+
+1. **Gestor**: em **Configurações**, informe o **Endereço do LeandroLoc**. No painel da plataforma do LeandroLoc, informe o endereço do MG-TRACK.
+2. **Empresa**: no LeandroLoc, em **Configurações → Rastreamento — MG-TRACK**, gere a chave. No MG-TRACK, escolha **LeandroLoc** no dashboard e cole.
+
+O LeandroLoc busca em `GET /api/integracao/leandroloc/veiculos` os km dos veículos, ligados pela placa, para os contratos e avisos por km. Os km são a distância total calculada pelo Traccar (`totalDistance`); rastreadores que usam só `/api/integracao/posicoes` não são medidos. A chave fica cifrada como a do Asaas. Código: `src/leandroloc.js` e `public/js/locadora.js`.
+
 ## Validar antes de publicar (beta → main)
 
 | Branch | Onde aparece |

@@ -309,3 +309,13 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .g-erro { color: var(--red); min-height: 1.2em; margin: 10px 0 0; font-size: 13px; }
 .stats:has(> .stat:nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .stats:has(> .stat:nth-child(5)) .stat .num { font-size: 26px; }
+
+/* ── Dashboard de Gestão: interruptor MG-TRACK | LeandroLoc */
+.fonte-switch { display: inline-flex; background: #fff; border: 1px solid var(--border); border-radius: 22px; padding: 4px; margin-bottom: 18px; }
+.fonte-switch button { border: 0; background: none; border-radius: 18px; padding: 8px 20px; color: var(--text-3); font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+.fonte-switch button.on { background: var(--header); color: #fff; }
+.fonte-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stats.stats-valor { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .stats.stats-valor { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .stats.stats-valor { grid-template-columns: 1fr; } }
+.stats.stats-valor .stat .num { font-size: 26px; }
