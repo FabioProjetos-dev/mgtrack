@@ -30,6 +30,20 @@ usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só
 
 > As variáveis `ADMIN_LOGIN` e `ADMIN_PASSWORD` só valem na **primeira** inicialização, enquanto o banco ainda não tem usuários.
 
+## Validar antes de publicar (beta → main)
+
+| Branch | Onde aparece |
+|---|---|
+| `beta` | Preview na Vercel, para validar |
+| `main` | Produção |
+
+1. Cada alteração vai para a branch `beta`. A Vercel gera o Preview sozinha (**Deployments** → branch `beta`).
+2. Depois de validada, a `beta` é juntada à `main`, e a Vercel publica em produção.
+
+Para o Preview abrir com banco, a `DATABASE_URL` (e as demais variáveis) precisa estar marcada também para **Preview** em *Settings → Environment Variables*. Se for o mesmo banco da produção, **o que for alterado no beta altera os dados reais**.
+
+Para um endereço fixo, vá em *Settings → Domains*, adicione um domínio (ex.: `beta.seudominio.com.br`) e associe-o à branch `beta`. Configure o webhook do Asaas só pelo endereço de produção.
+
 ## Desenvolvimento local
 
 ```bash
