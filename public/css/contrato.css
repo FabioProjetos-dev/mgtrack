@@ -1,0 +1,88 @@
+/* ============================================================
+   Documento do contrato, assinatura e telas de contrato
+   Usado no sistema (app.html) e na página do celular (assinar.html)
+   ============================================================ */
+
+.doc-impressao { font-family: Georgia, 'Times New Roman', serif; font-size: 13px; color: #000; line-height: 1.6; max-width: 800px; margin: 0 auto; }
+.doc-impressao h1 { text-align: center; font-size: 18px; margin: 0 0 12px; line-height: 1.3; }
+.doc-impressao h2 { font-size: 14px; margin: 16px 0 6px; text-transform: uppercase; }
+.doc-impressao table td, .doc-impressao table th { border: 1px solid #999; padding: 4px 8px; }
+.doc-impressao p { margin: 6px 0; text-align: justify; }
+.doc-impressao .quebra-pagina { break-after: page; page-break-after: always; height: 0; }
+
+.doc-tabela { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 12px; border: 1px solid #999; }
+.doc-tabela td, .doc-tabela th { border: 1px solid #999; padding: 4px 8px; }
+.doc-tabela th { background: #f3f3f3; text-align: left; }
+@media (max-width: 600px) {
+  .doc-tabela, .doc-tabela tbody, .doc-tabela tr { display: block; }
+  .doc-tabela tr:first-child { display: none; }
+  .doc-tabela td { display: block; border: none; border-bottom: 1px solid #ddd; }
+}
+
+/* Área de assinaturas */
+.assinaturas-eletronicas { display: flex; gap: 28px; margin-top: 34px; break-inside: avoid; page-break-inside: avoid; }
+.assin-caixa { flex: 1; min-width: 0; text-align: center; }
+.assin-area { height: 92px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; }
+.assin-area img { max-height: 88px; max-width: 100%; object-fit: contain; }
+.assin-vazia { font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 11px; color: #999; border: 1px dashed #c8c8c8; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+.assin-linha { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.assin-registro { font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 10px; color: #555; }
+.assin-hash { margin-top: 22px !important; font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 10px !important; color: #555; text-align: left !important; overflow-wrap: anywhere; }
+.testemunhas { display: flex; gap: 28px; margin-top: 40px; break-inside: avoid; page-break-inside: avoid; }
+.testemunhas > div { flex: 1; min-width: 0; border-top: 1px solid #000; padding-top: 4px; font-size: 12px; }
+@media (max-width: 520px) { .assinaturas-eletronicas, .testemunhas { flex-direction: column; gap: 18px; } }
+
+/* Campo para desenhar a assinatura */
+.pad-assinatura { position: relative; height: 220px; border: 2px dashed #cbd5e1; border-radius: 12px; background: #fbfbf9; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad-assinatura canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; z-index: 1; }
+.pad-assinatura .pad-linha { position: absolute; left: 8%; right: 8%; bottom: 30%; border-bottom: 1.5px solid #cbd5e1; pointer-events: none; }
+.pad-assinatura .pad-dica { position: absolute; left: 0; right: 0; bottom: calc(30% - 24px); text-align: center; font: 13px "Segoe UI", Roboto, Arial, sans-serif; color: #94a3b8; pointer-events: none; }
+.pad-assinatura.com-traco .pad-dica { visibility: hidden; }
+
+/* ---------- Telas do sistema ---------- */
+.doc-previa { overflow-x: auto; background: #fff; }
+.doc-previa .doc-impressao { padding: 8px 4px; }
+.status-assinaturas { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.status-assin { display: flex; gap: 10px; align-items: flex-start; min-width: 220px; flex: 1; }
+.status-assin .ic { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.status-assin.ok .ic { background: #dcfce7; color: #15803d; }
+.status-assin.falta .ic { background: #fef3c7; color: #b45309; }
+.status-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.coleta-qr { display: flex; justify-content: center; margin: 6px 0 10px; }
+.coleta-qr img { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: #fff; }
+.coleta-espera { text-align: center; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.ponto-pulsando { width: 10px; height: 10px; border-radius: 50%; background: var(--accent, #dc2626); animation: pulsar 1.2s ease-in-out infinite; }
+@keyframes pulsar { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+.coleta-link { display: flex; gap: 8px; margin: 10px 0; }
+.coleta-link input { flex: 1; min-width: 0; font-size: 12px; }
+.coleta-botoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 10px; }
+.modelo-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.modelo-texto { width: 100%; min-height: 520px; font: 13px/1.55 ui-monospace, 'Cascadia Mono', Consolas, monospace; resize: vertical; }
+.linha-acoes-modelo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.modelo-variaveis { position: sticky; top: 12px; max-height: calc(100vh - 110px); overflow-y: auto; }
+.modelo-variaveis h4 { margin: 0 0 6px; }
+.lista-variaveis { display: flex; flex-direction: column; gap: 4px; }
+.lista-variaveis button { text-align: left; border: 1px solid var(--border, #e2e8f0); background: #f8fafc; border-radius: 6px; padding: 5px 8px; cursor: pointer; font: inherit; font-size: 12px; display: flex; flex-direction: column; gap: 1px; }
+.lista-variaveis button:hover { border-color: var(--accent, #dc2626); background: #fef2f2; }
+.lista-variaveis code { font-size: 11.5px; color: #b91c1c; }
+.lista-variaveis span { color: var(--muted, #64748b); }
+.assin-atual { min-height: 110px; border: 1px dashed var(--input, #cbd5e1); border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 10px; background: #fff; }
+.assin-atual img { max-height: 120px; max-width: 100%; }
+.texto-erro { color: #b91c1c; font-weight: 600; font-size: 13px; margin: 8px 0 0; }
+@media (max-width: 960px) {
+  .modelo-grid { grid-template-columns: 1fr; }
+  .modelo-variaveis { position: static; max-height: 320px; }
+}
+/* Área fora da tela usada para gerar o PDF do contrato (largura de uma folha A4) */
+.pdf-render { position: fixed; left: -10000px; top: 0; width: 186mm; background: #fff; }
+.pdf-render .doc-impressao { max-width: none; }
+/* Modelos de contrato */
+.lista-modelos { display: flex; flex-direction: column; gap: 8px; }
+.item-modelo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 10px 14px; background: #f8fafc; }
+.item-modelo .info { min-width: 220px; }
+.acoes-modelo { display: flex; flex-wrap: wrap; gap: 6px; }
+.destaque-importado { border-left: 4px solid #2563eb; }
+.destaque-importado summary { cursor: pointer; font-weight: 600; color: #2563eb; }
+.tabela-trocas { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+.tabela-trocas th, .tabela-trocas td { border-bottom: 1px solid var(--border, #e2e8f0); padding: 5px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.resumo-contrato { margin-top: 12px; }

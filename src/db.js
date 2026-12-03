@@ -67,7 +67,17 @@ const comConta = (conta, fn) => contexto.run({ conta }, fn);
 const comoSistema = fn => contexto.run({ conta: null }, fn);
 
 // Tabelas com dados de cada conta: todas as entidades do esquema + viagens + conteúdo dos arquivos
-const TENANT = new Set([...Object.keys(E), 'viagens', 'arquivos_dados']);
+// Contratos (src/contratos.js): cópia assinada, links de assinatura pelo celular e configuração (assinatura padrão da empresa, cláusulas)
+const TABELAS_CONTRATO = {
+  contrato_assinaturas: `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, contrato_id INTEGER NOT NULL UNIQUE, imagem_cliente TEXT NOT NULL, imagem_empresa TEXT,
+    nome_empresa TEXT, documento_html TEXT NOT NULL, documento_hash TEXT NOT NULL, ip TEXT, navegador TEXT, assinado_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  // Do token guardamos só o hash: quem lê o banco não consegue montar o link
+  assinatura_links: `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, contrato_id INTEGER, tipo TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    expira_em TIMESTAMP(0) NOT NULL, usado_em TIMESTAMP(0), usuario_id INTEGER, criado_em TIMESTAMP(0) DEFAULT ${NOW}`,
+  contrato_config: `conta_id INTEGER PRIMARY KEY, assinatura_imagem TEXT, assinatura_nome TEXT, assinatura_em TIMESTAMP(0), assinatura_nome_pendente TEXT,
+    clausulas TEXT, multa_atraso NUMERIC(6,3), juros_dia NUMERIC(6,3), cidade_foro TEXT`,
+};
+const TENANT = new Set([...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(TABELAS_CONTRATO)]);
 const TENANT_RE = new RegExp(`\\b(${[...TENANT].join('|')})\\b`, 'g');
 let schemaName = 'public';
 
@@ -204,6 +214,10 @@ async function migrate() {
   }
   if (!have.arquivos_dados) await querySistema('CREATE TABLE IF NOT EXISTS arquivos_dados (arquivo_id INTEGER PRIMARY KEY, conta_id INTEGER NOT NULL, dados BYTEA NOT NULL)');
   if (!have.viagens) await querySistema(`CREATE TABLE IF NOT EXISTS viagens (${VIAGENS})`);
+  for (const [t, def] of Object.entries(TABELAS_CONTRATO)) if (!have[t]) {
+    await querySistema(`CREATE TABLE IF NOT EXISTS ${t} (${def})`);
+    if (t !== 'contrato_config') await querySistema(`CREATE INDEX IF NOT EXISTS ix_${t}_conta ON ${t}(conta_id, contrato_id)`);
+  }
   if (!have.equipamentos) await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_equipamentos_imei ON equipamentos(imei)');
   // O login é único em todo o sistema (o login identifica a conta da empresa)
   try { await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_login ON usuarios (lower(login))'); }
@@ -293,7 +307,7 @@ let readyP = null;
 const ready = () => (readyP ||= comoSistema(() => migrate().then(bootstrap)).catch(e => { readyP = null; throw e; }));
 
 async function reset() {
-  const tables = [...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(SYSTEM_TABLES)];
+  const tables = [...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(TABELAS_CONTRATO), ...Object.keys(SYSTEM_TABLES)];
   await query(`DROP TABLE IF EXISTS ${tables.join(', ')} CASCADE`);
   readyP = null;
   await ready();

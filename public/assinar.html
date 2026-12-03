@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Assinatura do contrato</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/contrato.css">
+<style>
+  :root { --bg: #f4f6f9; --sup: #fff; --borda: #e2e8f0; --texto: #0f172a; --muted: #64748b; --primaria: #dc2626; --ok: #15803d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--texto); line-height: 1.5; min-height: 100vh; }
+  header { background: #0b0b0b; color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+  header .logo { font-style: italic; font-weight: 900; font-size: 18px; }
+  header .logo span { color: var(--primaria); }
+  header strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { max-width: 860px; margin: 0 auto; padding: 14px 14px 32px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .doc-rolagem { max-height: 52vh; overflow-y: auto; border: 1px solid var(--borda); border-radius: 10px; padding: 14px; background: #fff; -webkit-overflow-scrolling: touch; }
+  .doc-rolagem .doc-impressao { font-size: 13px; }
+  .aceite { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 14px; font-weight: 500; }
+  .aceite input { width: 22px; height: 22px; flex-shrink: 0; margin: 0; accent-color: var(--primaria); }
+  .linha-botoes { display: flex; gap: 10px; margin-top: 12px; }
+
+  /* Campo de assinatura (também em css/contrato.css; repetido aqui para a página nunca rolar ao assinar) */
+  .pad-assinatura { position: relative; border: 2px dashed #cbd5e1; border-radius: 12px; background: #fbfbf9; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pad-assinatura canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 1; }
+  .pad-assinatura .pad-linha { position: absolute; left: 8%; right: 8%; bottom: 30%; border-bottom: 1.5px solid #cbd5e1; pointer-events: none; }
+  .pad-assinatura .pad-dica { position: absolute; left: 0; right: 0; bottom: calc(30% - 24px); text-align: center; font-size: 13px; color: #94a3b8; pointer-events: none; }
+  .pad-assinatura.com-traco .pad-dica { visibility: hidden; }
+
+  /* Modo de assinatura: tela cheia, sem rolagem, só com o celular deitado */
+  body.assinando { overflow: hidden; overscroll-behavior: none; }
+  html:has(body.assinando) { overflow: hidden; overscroll-behavior: none; }
+  #modo-assinar { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+  #modo-assinar .ma-topo { background: #0b0b0b; color: #fff; padding: 6px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; flex-shrink: 0; }
+  #modo-assinar .ma-topo strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modo-assinar .ma-topo span { opacity: .7; white-space: nowrap; }
+  #modo-assinar .ma-corpo { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; }
+  #modo-assinar .ma-pad { flex: 1; min-width: 0; background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 6px; }
+  #modo-assinar .pad-assinatura { height: 100%; }
+  #modo-assinar .ma-lado { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
+  #modo-assinar .ma-lado button { padding: 10px 8px; font-size: 14px; }
+  #modo-assinar .ma-lado .primario { flex: 1; max-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 15px; }
+  #modo-assinar .ma-lado .erro { font-size: 12px; margin: 0; line-height: 1.35; }
+  #modo-assinar .ma-lado .muted { margin-top: auto; font-size: 11px; line-height: 1.35; }
+  /* Celular em pé: pede para girar (o campo de assinatura nem aparece) */
+  #modo-assinar .ma-girar { display: none; position: absolute; inset: 0; background: #0b0b0b; color: #fff; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; padding: 24px; z-index: 2; }
+  #modo-assinar .ma-girar .ic { font-size: 64px; animation: girar 2.4s ease-in-out infinite alternate; }
+  @keyframes girar { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+  #modo-assinar .ma-girar h2 { margin: 0; font-size: 21px; }
+  #modo-assinar .ma-girar p { margin: 0; opacity: .8; font-size: 14px; max-width: 320px; }
+  #modo-assinar .ma-girar button { background: #fff; color: #0b0b0b; border: none; }
+  #modo-assinar .ma-girar .sair { background: none; color: #cbd5e1; text-decoration: underline; font-weight: 600; font-size: 13px; padding: 6px; }
+  #modo-assinar.em-pe .ma-girar { display: flex; }
+  button { font: inherit; border-radius: 10px; padding: 14px 16px; font-weight: 700; font-size: 15px; cursor: pointer; border: 1px solid var(--borda); background: #fff; color: var(--texto); }
+  button.primario { flex: 1; border: none; background: var(--primaria); color: #fff; font-size: 16px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .erro { color: #b91c1c; font-size: 14px; font-weight: 600; margin: 10px 0 0; }
+  .status { text-align: center; padding: 36px 20px; }
+  .status .ic { font-size: 44px; line-height: 1; }
+  .status h2 { font-size: 19px; margin: 12px 0 6px; }
+  .status p { color: var(--muted); margin: 0 auto; max-width: 420px; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    main { padding-top: 8px; }
+    .doc-rolagem { max-height: 70vh; }
+  }
+  @media print {
+    header, .nao-imprimir { display: none !important; }
+    body { background: #fff; }
+    main { padding: 0; }
+    .card { border: none; padding: 0; }
+    .doc-rolagem { max-height: none; overflow: visible; border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header><span class="logo">M<span>G</span></span><strong id="empresa">Assinatura do contrato</strong></header>
+<main id="app"><div class="card status"><div class="ic">⏳</div><h2>Carregando…</h2><p>Abrindo o documento para assinatura.</p></div></main>
+<script src="js/assinatura-pad.js"></script>
+<script src="js/pagina-assinar.js"></script>
+</body>
+</html>

@@ -87,7 +87,8 @@ const MENU = [
   { t: 'Contratos', i: '📝', c: [
     { t: 'Serviços', r: '/contrato/servico/', e: 'servicos' },
     { t: 'Contrato', r: '/contrato/', e: 'contratos' },
-    { t: 'Modelos de contrato', r: '/contrato/modelos/', e: 'modelos_contrato' },
+    { t: 'Modelos de contrato', r: '/contrato/modelos/', p: 'contratoModelos' },
+    { t: 'Assinatura da empresa', r: '/contrato/assinatura/', p: 'contratoAssinaturaEmpresa' },
     { t: 'Termo de rescisão', r: '/contrato/termo_rescisao/', e: 'termos', f: { tipo: 'Rescisão' } },
     { t: 'Termo de comodato', r: '/contrato/termo_comodato/', e: 'termos', f: { tipo: 'Comodato' } },
     { t: 'Termo de Uso', r: '/contrato/termo_de_uso/', e: 'termos', f: { tipo: 'Uso' } },
@@ -232,6 +233,8 @@ const ROTAS_PARAM = [
   [/^\/pessoa\/create\/categoria\/([^/]+)$/, { t: 'Cadastro de pessoa', p: 'pessoaNova', parent: 'Pessoas', m: '/pessoa/' }],
   [/^\/pessoa\/update\/(\d+)\/?$/, { t: 'Editar pessoa', p: 'pessoaEditar', parent: 'Pessoas', m: '/pessoa/' }],
   [/^\/pessoa\/detalhes\/(\d+)(?:\/([\w-]+))?\/?$/, { t: 'Ficha da pessoa', p: 'pessoaFicha', parent: 'Pessoas', m: '/pessoa/' }],
+  [/^\/contrato\/detalhes\/(\d+)(?:\/([\w-]+))?\/?$/, { t: 'Contrato', p: 'contratoFicha', parent: 'Contratos', m: '/contrato/' }],
+  [/^\/contrato\/modelos\/editar\/(novo|\d+)\/?$/, { t: 'Modelo de contrato', p: 'contratoModeloEditor', parent: 'Contratos', m: '/contrato/modelos/' }],
 ];
 function acharRota(path) {
   if (ROUTES[path]) return { r: ROUTES[path], args: [] };

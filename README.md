@@ -22,6 +22,7 @@ usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só
 2. Em **Environment Variables**, adicione:
    - `ADMIN_PASSWORD`: senha do administrador (login `admin`, ou o que você definir em `ADMIN_LOGIN`).
    - `INTEGRATION_TOKEN`: um token longo e aleatório para a API dos rastreadores (opcional).
+   - `APP_URL`: endereço de produção (ex.: `https://mgtrack.vercel.app`), usado nos links de assinatura de contrato pelo celular (opcional).
 3. Clique em **Deploy**.
 4. No projeto, abra a aba **Storage → Create Database → Neon (Postgres)**. Escolha a região **São Paulo (sa-east-1)** e conecte ao projeto. A Vercel cria a variável `DATABASE_URL` sozinha.
 5. Vá em **Deployments → ⋯ → Redeploy** para que o app passe a usar o banco.
@@ -191,7 +192,7 @@ Content-Type: application/json
 - **Regras de negócio**:
   - a OS finalizada de instalação ou retirada vincula ou desvincula o equipamento do veículo;
   - a transferência move o equipamento de estoque;
-  - o contrato gera as mensalidades;
+  - o contrato gera as parcelas (veja **Contratos e assinatura pelo celular**);
   - na conta a receber é possível dar baixa, gerar cobrança e criar a nota fiscal;
   - toda alteração fica registrada no log de auditoria.
 - **49 relatórios**, agenda de OS, estoque por técnico, comandos em massa e para equipamentos offline, câmeras, novidades e minha conta.
@@ -205,10 +206,34 @@ Content-Type: application/json
   Pessoa com veículos, contas, pedidos, contratos ou OS não pode ser excluída: use o status Inativo.
 - **Portal do cliente** (`/cliente.html`): veículos no mapa e faturas, só leitura. O login fica em `acessos_cliente`, separado dos usuários do sistema.
   A senha provisória é aleatória, aparece uma vez e é trocada no primeiro acesso.
-- **Pedidos**: geram as parcelas em Contas a receber (a soma dos itens é o valor de cada parcela) e o contrato a partir de modelos com `{{VARIAVEL}}`.
+- **Pedidos**: geram as parcelas em Contas a receber (a soma dos itens é o valor de cada parcela) e o contrato a partir de modelos com `{{VARIAVEL}}`
+  (aceita também os campos do editor de modelos, como `{{contratante.nome}}`).
 - **Estoques**: itens com custo médio, movimentos e transferências. A transferência de equipamento entre estoques também só vale depois do aceite.
 - **Listas**: filtros, escolha de colunas, copiar, CSV, impressão, ações em lote e cadastro em lote por planilha CSV.
 - **Inadimplência**: a tela de Cobrança e o relatório de veículos a bloquear; o bloqueio é sempre confirmado por uma pessoa.
+
+### Contratos e assinatura pelo celular
+
+Mesma lógica de contratos do LeandroLoc (menu **Contratos**):
+
+- **Novo contrato**: cliente, serviço, modelo, início, cobrança (mensal, bimestral, trimestral, semestral, anual, quinzenal ou semanal), valor por período,
+  quantidade de parcelas ou **prazo indeterminado**, 1º vencimento, taxa de instalação e veículos. A janela mostra o resumo das parcelas antes de salvar.
+  Ao criar, o contrato recebe o número `C00001`, gera as parcelas em Contas a receber (e a taxa de instalação) e abre o documento.
+  No prazo indeterminado as parcelas são criadas sozinhas, sempre 30 dias à frente, até o contrato ser encerrado.
+- **Ficha do contrato** (clique na linha): resumo, parcelas (receber, editar, cobrança avulsa), veículos, **Editar**, **Renovar** (mais parcelas),
+  **Encerrar / rescindir** (cancela as parcelas futuras e lança multa), suspender, reativar e excluir (só sem parcela paga).
+  Cliente, início, cobrança, valor e parcelas não mudam depois de criado o contrato.
+- **Contrato e assinatura**: documento gerado do modelo, com a assinatura padrão da empresa. **Coletar assinatura pelo celular** gera um QR Code e um link
+  (WhatsApp, copiar) de uso único que vale 30 minutos; o cliente abre `/assinar.html`, lê o contrato, marca "Li e concordo" e assina com o dedo, com o
+  celular deitado. A tela do sistema fecha sozinha quando a assinatura chega. Fica guardada uma cópia do documento assinado com o código SHA-256, IP e data.
+  Também dá para **baixar o PDF** para assinar à mão ou pelo gov.br e **importar o contrato assinado** (PDF ou foto, até 3 MB), imprimir, editar o texto
+  só daquele contrato e remover a assinatura.
+- **Modelos de contrato**: vários modelos, um padrão; editor com os campos `{{contratante.nome}}`, `{{contrato.valor}}`, `{{tabela_veiculos}}`... (os obrigatórios
+  não saem do texto), `# título`, `## cláusula`, `{{clausula}}` numera sozinho, `**negrito**`, trechos `{{#campo}}...{{/campo}}`. Importa contrato do Word (.docx),
+  trocando nomes e valores pelos campos. Cláusulas adicionais, multa, juros e cidade do foro valem para todos os modelos.
+- **Assinatura da empresa**: desenhar na tela, enviar foto (o fundo branco some) ou assinar pelo celular. Entra em todos os contratos como CONTRATADA.
+- Os links do celular usam o endereço de `APP_URL` (ou `SITE_URL`) quando definido; senão, o endereço aberto no navegador. Na Vercel, defina `APP_URL`
+  com o domínio de produção para o cliente não cair no endereço de pré-visualização.
 
 ## Estrutura
 
@@ -230,12 +255,15 @@ src/site.js          Textos, cores e imagens do site público
 src/schema.js        Esquema único das entidades → tabelas, API e formulários
 src/crud.js          API REST genérica, regras de negócio e ações
 src/regras.js        Regras por entidade (pessoa, pedido, estoque, arquivos, importação, cobrança)
+src/contratos.js     Contratos: parcelas, renovar, encerrar, documento, modelos e assinatura (inclui a página pública /api/assinar)
+src/contrato-modelo.js  Texto padrão do contrato, campos e montagem do documento
+src/importar-modelo.js  Converte um contrato do Word (.docx) em modelo; src/docx.js lê o .docx
 src/portal.js        API do portal do cliente (/api/cliente/*)
 src/dashboard.js     Dashboards, header e monitoramento
 src/reports.js       Relatórios
 src/integration.js   API para os rastreadores e eventos do Traccar
 src/traccar.js       Cliente do Traccar: posições, comandos e dispositivos
-public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel): app.html (sistema), cliente.html (portal) e site público
+public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel): app.html (sistema), cliente.html (portal), assinar.html (assinatura pelo celular) e site público
 ```
 
 Para incluir um campo ou módulo, edite `src/schema.js`. A coluna é criada sozinha no próximo acesso.

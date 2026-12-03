@@ -3,7 +3,8 @@
 // Roda no contexto da conta (ver db.js): as leituras já vêm filtradas; toda gravação cita conta_id.
 const express = require('express');
 const crypto = require('crypto');
-const { query, one, querySistema, now, today, contaAtual, semearCategorias, TODAY } = require('./db');
+const { query, one, oneSistema, querySistema, now, today, contaAtual, semearCategorias, TODAY } = require('./db');
+const modelo = require('./contrato-modelo');
 const { HttpError, entity, raw, coerce, checarRefs, checarCadastro, criar, actions, antesSalvar, antesExcluir, hooks, insert, update, log } = require('./crud');
 const { CATEGORIAS_PADRAO, ENTRADAS, SAIDAS } = require('./schema');
 
@@ -255,7 +256,23 @@ async function preencher(texto, p) {
     VEICULO: j(v => [v.marca, v.modelo, v.placa].filter(Boolean).join(' ')), VEICULO_DESCRICAO: j(v => [v.marca, v.modelo, v.ano, v.cor].filter(Boolean).join(' ')), VEICULO_PLACA: j(v => v.placa), VEICULO_CHASSI: j(v => v.chassi), VEICULO_RENAVAM: j(v => v.renavam),
     RAZAO_SOCIAL_EMPRESA: e.razao_social, NOME_FANTASIA_EMPRESA: e.nome_fantasia, ENDERECO_EMPRESA: e.endereco, CNPJ_EMPRESA: e.cnpj, SITE_EMPRESA: e.site, EMAIL_EMPRESA: e.email, ASSINATURA_EMPRESA: linha(e.razao_social),
   };
-  return String(texto || '').replace(/\{\{\s*([A-Z_]+)\s*\}\}/g, (m, k) => Object.hasOwn(V, k) ? String(V[k] ?? '') : m);
+  // Campos do editor de modelos de contrato (contratante.nome, contrato.valor...): o pedido faz o papel do contrato
+  const cfg = await one('SELECT * FROM contrato_config LIMIT 1') || {};
+  const empresa = e.razao_social || e.nome_fantasia ? { ...e, razao_social: e.razao_social || e.nome_fantasia } : await oneSistema('SELECT nome, documento, email, telefone, cidade FROM contas WHERE id = ?', [contaAtual()]) || {};
+  const dados = modelo.montarDados({ contrato: { numero: p.numero, data_inicio: p.data_inicio || p.data, data_fim: p.data_fim, periodicidade: 'Mensal', valor_mensal: p.valor_parcela,
+    qtd_parcelas: p.parcelas, observacoes: p.observacao, primeiro_vencimento: p.primeira_parcela }, cliente: c, veiculos: vs, empresa, config: cfg, servico: { nome: V.SERVICO }, hoje: today() });
+  const N = { clausulas_adicionais: dados.clausulas_adicionais, assinaturas: V.ASSINATURA_EMPRESA + V.ASSINATURA_CLIENTE,
+    tabela_veiculos: vs.map(v => '- ' + [v.placa, v.marca, v.modelo, v.ano, v.cor].filter(Boolean).join(' ')).join('\n') };
+  for (const g of ['contrato', 'contratada', 'contratante', 'veiculo']) for (const [k, v] of Object.entries(dados[g])) N[`${g}.${k}`] = v;
+  N.tabela_veiculo = N.tabela_veiculos;
+  const valor = k => Object.hasOwn(V, k) ? V[k] : Object.hasOwn(N, k) ? (N[k] ?? '') : undefined;
+  let s = String(texto || '');
+  // Trechos condicionais: {{#campo}}...{{/campo}} (só com valor) e {{^campo}}...{{/campo}} (só vazio)
+  for (let i = 0; i < 5; i++) s = s.replace(/\{\{\s*([#^])\s*([\w.]+)\s*\}\}([\s\S]*?)\{\{\s*\/\s*\2\s*\}\}/g, (m, tipo, k, dentro) => { const v = valor(k); return (tipo === '#') === !!(v != null && v !== '' && v !== 0) ? dentro : ''; });
+  let n = 0;
+  s = s.replace(/\{\{\s*clausula\s*\}\}/gi, () => `${++n}ª`);
+  s = s.replace(/^#{1,3}\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');
+  return s.replace(/\{\{\s*([A-Za-z_][\w.]*)\s*\}\}/g, (m, k) => { const v = valor(k); return v === undefined ? m : String(v ?? ''); });
 }
 
 /* ---------- Arquivos ---------- */
@@ -355,7 +372,7 @@ function makeRegras() {
     if (!p) throw new HttpError(404, 'Pedido não encontrado');
     const docs = [];
     const m = p.modelo_contrato_id && await raw('modelos_contrato', p.modelo_contrato_id);
-    if (m) docs.push({ titulo: m.nome, texto: await preencher(m.conteudo, p) });
+    if (m?.conteudo) docs.push({ titulo: m.nome, texto: await preencher(m.conteudo, p) });
     for (const t of await query('SELECT titulo, conteudo FROM termos WHERE ativo = 1 ORDER BY tipo, titulo')) docs.push({ titulo: t.titulo, texto: await preencher(t.conteudo, p) });
     res.json({ numero: p.numero, docs });
   });

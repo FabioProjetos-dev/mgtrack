@@ -4,6 +4,7 @@ const path = require('path');
 const { query, one, oneSistema, querySistema, ready, checkPassword, hashPassword, comConta, now } = require('./db');
 const { makeCrud, HttpError, log } = require('./crud');
 const site = require('./site');
+const { makeContratos, makeAssinarPublico } = require('./contratos');
 const { makeDashboard } = require('./dashboard');
 const { makeReports } = require('./reports');
 const { makeIntegration } = require('./integration');
@@ -61,6 +62,8 @@ app.use('/api/integracao', makeIntegration());
 
 // Portal do cliente (login próprio, só leitura dos dados da pessoa)
 app.use('/api/cliente', makePortal());
+// Assinatura do contrato pelo celular (link de uso único, sem login)
+app.use('/api/assinar', makeAssinarPublico());
 
 // Sessão: identifica o usuário e a conta dele. Daqui em diante tudo roda no contexto da conta
 // (as consultas só enxergam os dados dela — ver db.js). Com o teste encerrado ou a assinatura vencida,
@@ -156,6 +159,7 @@ app.get('/api/traccar/status', async (req, res) => {
 });
 
 app.use('/api', makeLeandroloc());
+app.use('/api', makeContratos());
 app.use('/api', makeRegras());
 app.use('/api', makeCrud());
 app.use('/api', makeDashboard());

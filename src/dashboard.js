@@ -100,7 +100,8 @@ function makeDashboard() {
         WHERE p.status IN ('Ativo','Inadimplente') AND ${CLIENTE} ORDER BY 6 DESC, 4 DESC, p.nome LIMIT 15`),
       one("SELECT COALESCE(SUM(valor_mensal),0) s FROM contratos WHERE status = 'Ativo'"),
       porMes({ campo: 'data_inicio', extra: '' }),
-      porMes({ campo: 'data_fim', extra: "AND status IN ('Rescindido','Encerrado')" }),
+      // Cancelamento: data do encerramento (contratos antigos, sem ela, usam a data de término)
+      porMes({ campo: 'COALESCE(data_encerramento, data_fim)', extra: "AND status IN ('Rescindido','Encerrado')" }),
     ]);
     const serie = rows => months.map(m => rows.find(x => x.m === m)?.n || 0);
     res.json({ modalidades, inadimplentes: inad.n, estoque, rastreadores, alertas, total_alertas: totalAlertas.n, instalacoes, clientes,
