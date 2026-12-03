@@ -317,4 +317,4 @@ function makeCrud() {
   return r;
 }
 
-module.exports = { makeCrud, HttpError, selectSql, insert, update, log };
+module.exports = { makeCrud, HttpError, hooks, checarCadastro, traccarSafe, selectSql, insert, update, log };

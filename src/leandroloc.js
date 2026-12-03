@@ -2,6 +2,7 @@
 // A mesma chave autentica os dois sentidos:
 //  - daqui → LeandroLoc: GET {leandroloc_url}/api/integracao/mgtrack/painel (dados do painel da locadora, no dashboard)
 //  - LeandroLoc → aqui:  GET /api/integracao/leandroloc/veiculos (km de cada veículo, ligados pela placa)
+//                        /api/integracao/leandroloc/frota (posições, cadastro, rastreador e bloqueio: leandroloc-frota.js)
 // O endereço do LeandroLoc é definido só no painel do gestor (o servidor não chama endereço escolhido por cliente).
 const express = require('express');
 const crypto = require('crypto');
@@ -11,6 +12,7 @@ const asaas = require('./asaas');
 const plataforma = require('./plataforma');
 const traccar = require('./traccar');
 const { situacao } = require('./sessao');
+const { makeFrota } = require('./leandroloc-frota');
 
 const hash = chave => crypto.createHash('sha256').update(chave).digest('hex');
 const config = conta => oneSistema('SELECT * FROM leandroloc_config WHERE conta_id = ?', [conta]);
@@ -116,18 +118,28 @@ function makeLeandroloc() {
 // Rota chamada pelo servidor do LeandroLoc (sem sessão; a chave define a conta)
 function makeLeandrolocPublico() {
   const r = express.Router();
-  r.get('/veiculos', async (req, res) => {
+  // A chave define a conta; daqui em diante tudo roda no contexto dela, como numa sessão
+  r.use(async (req, res, next) => {
     const chave = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const c = chave && await oneSistema(`SELECT c.id, c.ativo conta_ativa, c.interna, c.vencimento, c.em_teste
+    const c = chave && await oneSistema(`SELECT c.id, c.ativo conta_ativa, c.interna, c.vencimento, c.em_teste, c.limite_veiculos
       FROM leandroloc_config l JOIN contas c ON c.id = l.conta_id WHERE l.chave_hash = ?`, [hash(chave)]);
     if (!c) throw new HttpError(401, 'Chave ainda não conectada. Cole-a no Dashboard de Gestão (opção LeandroLoc).');
     if (situacao(c)) throw new HttpError(403, 'O acesso desta conta está suspenso ou vencido.');
+    // Quem fez a ação no LeandroLoc, para os registros de comandos e logs
+    let nome = '';
+    try { nome = decodeURIComponent(String(req.headers['x-usuario'] || '')).trim().slice(0, 80); } catch { /* cabeçalho malformado */ }
+    req.conta = c.id;
+    req.user = { nome: nome ? `${nome} (LeandroLoc)` : 'LeandroLoc', conta_id: c.id, limite_veiculos: c.limite_veiculos };
+    comConta(c.id, next);
+  });
+  r.use('/frota', makeFrota());
+  r.get('/veiculos', async (req, res) => {
     await traccar.syncIfStale();
     // km: distância total calculada pelo Traccar; só vale se foi lida do rastreador que está hoje no veículo
-    const veiculos = await comConta(c.id, () => query(`SELECT regexp_replace(upper(v.placa), '[^A-Z0-9]', '', 'g') placa,
+    const veiculos = await query(`SELECT regexp_replace(upper(v.placa), '[^A-Z0-9]', '', 'g') placa,
         e.imei "ref", v.km_gps km, v.km_gps_em em
       FROM veiculos v JOIN equipamentos e ON e.id = v.equipamento_id
-      WHERE v.placa IS NOT NULL AND v.km_gps IS NOT NULL AND v.km_gps_imei = e.imei`));
+      WHERE v.placa IS NOT NULL AND v.km_gps IS NOT NULL AND v.km_gps_imei = e.imei`);
     res.json({ veiculos });
   });
   return r;
