@@ -83,7 +83,7 @@ function gForm({ title, fields, values = {}, saveText = 'Salvar', before = '', o
   });
 }
 
-const gStat = (cls, icon, num, desc) => `<div class="stat ${cls}" style="cursor:default"><i class="fa ${icon} bg-icon"></i><div class="num">${num}</div><div class="desc">${esc(desc)}</div><div class="more"><span>&nbsp;</span></div></div>`;
+const gStat = (cls, icon, num, desc) => `<div class="stat ${cls}"><div class="desc">${esc(desc)}</div><div class="num">${num}</div></div>`;
 const gToolbar = botoes => `<div class="toolbar">${botoes}</div>`;
 
 /* ───────────── Empresas clientes ───────────── */

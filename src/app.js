@@ -110,7 +110,7 @@ app.put('/api/me', async (req, res) => {
 });
 
 // Posições do Traccar: atualiza os veículos (no máximo a cada 15 s) antes das telas que mostram posição/conexão
-const SYNC_PATHS = /^\/(monitor|header|dashboard\/gestao|e\/veiculos)(\/|$)/;
+const SYNC_PATHS = /^\/(monitor|header|dashboard\/gestao|dashboard\/operacao|e\/veiculos)(\/|$)/;
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' && SYNC_PATHS.test(req.path)) traccar.syncIfStale().then(() => next());
   else next();

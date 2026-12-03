@@ -27,8 +27,7 @@ function renderLogin() {
   runCleanup();
   document.body.className = '';
   $('#root').innerHTML = `<div class="login-wrap"><form class="login-box" data-login>
-    <div class="brand"><div class="logo-mark" style="color:#2B3643;justify-content:center"><i class="fa fa-location-crosshairs"></i> MG-TRACK</div>
-    <small class="text-muted">Rastreamento Veicular</small></div>
+    <div class="brand"><div class="brand-logo">MG</div><div>MG-TRACK<small>Rastreamento Veicular</small></div></div>
     <h3>Acesse sua conta</h3>
     <div class="form-group"><label class="lb">Usuário ou e-mail</label><input class="input" name="login" autocomplete="username" required autofocus></div>
     <div class="form-group"><label class="lb">Senha</label><input class="input" type="password" name="senha" autocomplete="current-password" required></div>
@@ -46,47 +45,51 @@ function renderLogin() {
 function menuHTML() {
   const badge = m => m.isNew ? '<span class="new-badge">novo</span>' : '';
   return (App.user?.gestor ? MENU_GESTOR : MENU).map((m, i) => m.c
-    ? `<li data-group="${i}"><a href="javascript:void 0" data-toggle><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}<i class="fa fa-angle-right arrow"></i></a>
+    ? `<li data-group="${i}"><a href="javascript:void 0" data-toggle><span class="ic">${m.i}</span><span class="lbl">${esc(m.t)}</span>${badge(m)}<span class="arrow">▸</span></a>
         <ul>${m.c.map(c => `<li><a href="#${c.r}" data-r="${esc(c.r)}">${esc(c.t)}${c.isNew ? ' <span class="new-badge" style="margin-left:4px">novo</span>' : ''}</a></li>`).join('')}</ul></li>`
-    : `<li data-single="${esc(m.r)}"><a href="#${m.r}" data-r="${esc(m.r)}"><i class="fa ${m.i} ic"></i><span class="lbl">${esc(m.t)}</span>${badge(m)}</a></li>`).join('');
+    : `<li data-single="${esc(m.r)}" ${m.r === '/home/novidades/' ? 'class="nav-news"' : ''}><a href="#${m.r}" data-r="${esc(m.r)}"><span class="ic">${m.i}</span><span class="lbl">${esc(m.t)}</span>${badge(m)}${m.r === '/home/novidades/' ? '<span class="dot-news" data-b="novidades" hidden></span>' : ''}</a></li>`).join('');
 }
 
 function renderLayout() {
   document.body.className = localStorage.getItem('mg.collapsed') === '1' ? 'collapsed' : '';
   $('#root').innerHTML = `
-    <header class="header">
-      <div class="logo"><a href="#${rotaInicial()}" class="logo-mark" style="text-decoration:none"><i class="fa fa-location-crosshairs"></i> MG-TRACK <small>${App.user?.gestor ? 'Painel do Gestor' : 'Rastreamento'}</small></a>
-        <button class="btn-toggle" data-sidebar title="Recolher menu"><i class="fa fa-bars"></i></button></div>
-      <div class="top-menu">
-        ${avisoTeste()}
+    <div class="mobile-bar"><button class="btn-toggle" data-sidebar aria-label="Abrir menu"><i class="fa fa-bars"></i></button>
+      <a class="brand" href="#${rotaInicial()}"><span class="brand-logo">MG</span><span>MG-TRACK</span></a></div>
+    <div class="side-fundo" data-fechar-menu></div>
+    <aside class="sidebar">
+      <div class="brand"><a class="brand-logo" href="#${rotaInicial()}" title="Início">MG</a><div class="lbl">MG-TRACK<small>${App.user?.gestor ? 'Painel do Gestor' : 'Rastreamento'}</small></div>
+        <button class="collapse-btn" data-sidebar title="Recolher ou abrir o menu"><i class="fa fa-angles-left"></i></button></div>
+      <label class="side-search"><span>🔍</span><input type="search" data-msearch placeholder="Buscar no menu..." aria-label="Buscar no menu"></label>
+      <nav><ul class="nav" data-nav>${menuHTML()}</ul></nav>
+      <div class="side-footer"><strong data-uname></strong>
+        <span class="lbl">${esc(App.user?.conta?.nome || 'MG-TRACK')}<br><span class="role">${App.user?.gestor ? 'Gestor da plataforma' : esc(App.user?.login || '')}</span><br>
+        Atualizado às <span data-sync>--:--:--</span></span>
+        <div class="side-links">
+          <a href="#/minha-conta/" title="Minha Conta"><i class="fa fa-user"></i><span class="lbl">Minha Conta</span></a>
+          ${App.user?.conta?.interna ? '' : '<a href="/planos.html" title="Minha assinatura"><i class="fa fa-credit-card"></i><span class="lbl">Minha assinatura</span></a>'}
+          <a href="javascript:void 0" data-logout title="Sair"><i class="fa fa-right-from-bracket"></i><span class="lbl">Sair</span></a>
+        </div></div>
+    </aside>
+    <main class="content"><div class="page-bar">
+        <div><div class="breadcrumb" data-bc></div><h1 class="page-title" data-title></h1><p class="page-sub" data-sub hidden></p></div>
+        <div class="header-actions"><span class="acoes" data-acoes></span>${avisoTeste()}
         ${App.user?.gestor ? '' : `
-        <a class="top-icon" href="#/atendimentos/" title="Atendimentos pendentes"><i class="fa fa-phone"></i><span class="badge" data-b="atendimentos" hidden></span></a>
-        <a class="top-icon hide-xs" href="#/financeiro/rel-inadimplentes" title="Contas vencidas"><i class="fa fa-dollar-sign"></i><span class="badge red" data-b="vencidas" hidden></span></a>
-        <div style="position:relative;height:100%"><button class="top-icon" data-dd="notif" title="Notificações"><i class="fa fa-bell"></i><span class="badge" data-b="notificacoes" hidden></span></button>
-          <div class="dropdown wide" data-menu="notif"></div></div>
-        <a class="top-icon hide-xs" href="#/home/novidades/" title="Novidades"><i class="fa fa-newspaper"></i><span class="badge" data-b="novidades" hidden></span></a>
-        `}
-        <div class="user-menu" data-dd="user"><div class="avatar" data-avatar></div><span class="uname" data-uname></span><i class="fa fa-angle-down"></i>
-          <div class="dropdown" data-menu="user">
-            <a href="#/minha-conta/"><i class="fa fa-user"></i> Minha Conta</a>
-            ${App.user?.conta?.interna ? '' : '<a href="/planos.html"><i class="fa fa-credit-card"></i> Minha assinatura</a>'}
-            ${App.user?.gestor ? '' : '<a href="#/new/settings/notifications/sms"><i class="fa fa-gear"></i> Configurações</a>'}
-            <a href="javascript:void 0" data-logout><i class="fa fa-right-from-bracket"></i> Sair</a>
-          </div></div>
-      </div>
-    </header>
-    <nav class="sidebar"><div class="side-search"><input data-msearch placeholder="Buscar no menu..."></div><ul class="nav" data-nav>${menuHTML()}</ul></nav>
-    <main class="content"><div class="page-bar"><div><h1 class="page-title" data-title></h1></div><div class="breadcrumb" data-bc></div></div>
+          <a class="top-icon" href="#/atendimentos/" title="Atendimentos pendentes"><i class="fa fa-headset"></i><span class="badge" data-b="atendimentos" hidden></span></a>
+          <a class="top-icon" href="#/financeiro/rel-inadimplentes" title="Contas vencidas"><i class="fa fa-dollar-sign"></i><span class="badge" data-b="vencidas" hidden></span></a>
+          <div class="dd-wrap"><button class="top-icon" data-dd="notif" title="Notificações"><i class="fa fa-bell"></i><span class="badge" data-b="notificacoes" hidden></span></button>
+            <div class="dropdown wide" data-menu="notif"></div></div>`}
+        </div></div>
       <div class="page" data-page></div>
       <div class="footer">© ${new Date().getFullYear()} MG-TRACK RASTREAMENTO VEICULAR</div></main>`;
   renderHeaderUser();
 
-  $('[data-sidebar]').onclick = () => {
+  $('[data-fechar-menu]').onclick = () => document.body.classList.remove('mobile-open');
+  $$('[data-sidebar]').forEach(b => b.onclick = () => {
     if (window.innerWidth <= 860) return document.body.classList.toggle('mobile-open');
     document.body.classList.toggle('collapsed');
     try { localStorage.setItem('mg.collapsed', document.body.classList.contains('collapsed') ? '1' : '0'); } catch { /* ignora */ }
     setTimeout(() => window.dispatchEvent(new Event('resize')), 250);
-  };
+  });
   $('[data-nav]').addEventListener('click', e => {
     const t = e.target.closest('[data-toggle]');
     if (t) {
@@ -122,7 +125,7 @@ async function aceitarTermos() {
   $('#root').innerHTML = `<div class="login-wrap"><div class="login-box" style="max-width:760px">
     <h3>Termo de Uso atualizado (versão ${t.versao})</h3>
     <p class="text-muted">Para continuar usando o MG-TRACK, leia e aceite a nova versão do Termo de Uso.</p>
-    <div style="white-space:pre-wrap;max-height:55vh;overflow:auto;border:1px solid #E7ECF1;padding:14px;font-size:13px;line-height:1.55">${esc(t.texto)}</div>
+    <div style="white-space:pre-wrap;max-height:55vh;overflow:auto;border:1px solid #e2e8f0;padding:14px;font-size:13px;line-height:1.55">${esc(t.texto)}</div>
     <label class="check" style="margin:14px 0"><input type="checkbox" data-li> Li e aceito o Termo de Uso</label>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-outline" data-sair>Sair</button><button class="btn btn-primary" data-aceito disabled>Aceitar e continuar</button></div>
   </div></div>`;
@@ -148,7 +151,6 @@ function avisoTeste() {
 function renderHeaderUser() {
   const n = App.user?.nome || '';
   const el = $('[data-uname]'); if (el) el.textContent = n;
-  const av = $('[data-avatar]'); if (av) av.textContent = n.split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
 }
 
 let headerData = null;
@@ -156,14 +158,21 @@ async function refreshHeader() {
   try { headerData = await api('/header'); } catch { return; }
   for (const k of ['atendimentos', 'vencidas', 'notificacoes', 'novidades']) {
     const b = $(`[data-b="${k}"]`); if (!b) continue;
-    b.hidden = !headerData[k]; b.textContent = headerData[k] > 99 ? '99+' : headerData[k];
+    b.hidden = !headerData[k]; if (k !== 'novidades') b.textContent = headerData[k] > 99 ? '99+' : headerData[k];
   }
+  const sync = $('[data-sync]'); if (sync) sync.textContent = new Date().toLocaleTimeString('pt-BR');
   const notif = $('[data-menu="notif"]');
   if (!notif) return;
   notif.innerHTML = `<div class="dd-head">${headerData.notificacoes} evento(s) nas últimas 24h</div>
-    ${headerData.eventos.map(e => `<a href="#/veiculo/monitoramento-eventos/"><i class="fa fa-circle-exclamation" style="color:${e.tipo === 'Excesso de velocidade' ? '#F1C40F' : '#ED6B75'}"></i>
+    ${headerData.eventos.map(e => `<a href="#/veiculo/monitoramento-eventos/"><i class="fa fa-circle-exclamation" style="color:${e.tipo === 'Excesso de velocidade' ? '#eab308' : '#dc2626'}"></i>
       <span class="dd-item" style="padding:0;border:0;display:block">${esc(e.placa || '')} — ${esc(e.tipo)}<small>${fmt.datetime(e.data)}</small></span></a>`).join('')}
-    <a href="#/veiculo/monitoramento-eventos/" style="justify-content:center;color:#36C6D3">Ver todos os eventos</a>`;
+    <a href="#/veiculo/monitoramento-eventos/" style="justify-content:center;color:#0ea5e9">Ver todos os eventos</a>`;
+}
+
+// Linha de apoio e botões do cabeçalho da página; sem argumentos, limpa os dois
+function cabecalho(sub = '', acoes = '') {
+  const p = $('[data-sub]'); p.textContent = sub; p.hidden = !sub;
+  $('[data-acoes]').innerHTML = acoes;
 }
 
 function route() {
@@ -185,7 +194,8 @@ function route() {
     if (li.dataset.group && !document.body.classList.contains('collapsed')) { $$('[data-nav] > li.open').forEach(x => x !== li && x.classList.remove('open')); li.classList.add('open'); }
   }
   $('[data-title]').innerHTML = r ? esc(r.t) : 'Página não encontrada';
-  $('[data-bc]').innerHTML = `<a href="#${inicial}"><i class="fa fa-house" style="font-size:12px;margin:0"></i></a>${r?.parent ? `<i class="fa fa-chevron-right"></i>${esc(r.parent)}` : ''}<i class="fa fa-chevron-right"></i>${esc(r ? r.t : '404')}`;
+  $('[data-bc]').textContent = r?.parent || (App.user.gestor ? 'Painel do Gestor' : 'Central de Operações');
+  cabecalho();
   document.title = `${r ? r.t + ' · ' : ''}MG-TRACK`;
   const page = $('[data-page]');
   const el = document.createElement('div');

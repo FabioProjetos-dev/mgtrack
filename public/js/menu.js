@@ -1,9 +1,9 @@
 // Menu lateral do usuário comum (empresas clientes) — rotas conforme mg-track-sistema.md §3.
 // e = entidade (CRUD), f = filtro fixo, p = página especial, rep = relatório
 const MENU = [
-  { t: 'Dashboard de Gestão', i: 'fa-gauge-high', r: '/dashboard-gestao/', p: 'dashGestao' },
-  { t: 'Dashboard Financeiro', i: 'fa-chart-line', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
-  { t: 'Pessoas', i: 'fa-users', c: [
+  { t: 'Dashboard de Gestão', i: '📊', r: '/dashboard-gestao/', p: 'dashGestao' },
+  { t: 'Dashboard Financeiro', i: '💰', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
+  { t: 'Pessoas', i: '🏢', c: [
     { t: 'Pessoas', r: '/pessoa/', e: 'pessoas' },
     { t: 'Usuários', r: '/usuario/list/', e: 'usuarios' },
     { t: 'Motoristas', r: '/pessoa/motorista/', e: 'motoristas' },
@@ -16,7 +16,7 @@ const MENU = [
     { t: 'Grupo de Pessoas', r: '/pessoa/pessoa_grupo/', e: 'grupos_pessoa' },
     { t: 'Consulta Serasa', r: '/pessoa/consulta-serasa/', e: 'consultas_serasa' },
   ] },
-  { t: 'Veículos', i: 'fa-car', c: [
+  { t: 'Veículos', i: '🚚', c: [
     { t: 'Veículos', r: '/veiculo/list/', e: 'veiculos' },
     { t: 'Painel de Monitoramento', r: '/veiculo/painel-monitoramento/', p: 'monitor' },
     { t: 'Painel de Monitoramento 2', r: '/veiculo/painel-monitoramento-h/', p: 'monitor2' },
@@ -33,7 +33,7 @@ const MENU = [
     { t: 'Notificações de Eventos', r: '/equipamento/notificacao_eventos/', e: 'eventos' },
     { t: 'Gerenciar Entradas e Saídas', r: '/veiculo/ios-list/', e: 'ios' },
   ] },
-  { t: 'Equipamentos', i: 'fa-microchip', c: [
+  { t: 'Equipamentos', i: '📡', c: [
     { t: 'Equipamentos', r: '/equipamento/', e: 'equipamentos' },
     { t: 'Vendas', r: '/equipamento/venda-equipamento/', e: 'vendas_equipamento' },
     { t: 'Estoque', r: '/equipamento/estoque/', p: 'estoque' },
@@ -41,11 +41,11 @@ const MENU = [
     { t: 'Comandos Personalizados', r: '/new/equipamentos/comandos-personalizados', e: 'comandos_personalizados' },
     { t: 'Transferência de Equipamentos', r: '/equipamento/relatorio-transferencia-list/', e: 'transferencias' },
   ] },
-  { t: 'Chips', i: 'fa-sim-card', c: [
+  { t: 'Chips', i: '📶', c: [
     { t: 'Chip', r: '/chip/', e: 'chips' },
     { t: 'Operadora', r: '/chip/operadora/', e: 'operadoras' },
   ] },
-  { t: 'Financeiro', i: 'fa-dollar-sign', c: [
+  { t: 'Financeiro', i: '💳', c: [
     { t: 'Contas a receber', r: '/financeiro/contas-receber/', e: 'contas_receber' },
     { t: 'Contas a pagar', r: '/financeiro/contas-pagar/', e: 'contas_pagar' },
     { t: 'Contas recorrentes', r: '/financeiro/contas-recorrente/', e: 'contas_recorrentes' },
@@ -62,11 +62,11 @@ const MENU = [
     { t: 'Relatório Inadimplentes', r: '/financeiro/rel-inadimplentes', rep: 'inadimplentes' },
     { t: 'Relatório faturamento', r: '/financeiro/rel-faturamento', rep: 'faturamento' },
   ] },
-  { t: 'Cobranças', i: 'fa-barcode', c: [
+  { t: 'Cobranças', i: '💵', c: [
     { t: 'Cobrança', r: '/financeiro/cobranca/', e: 'cobrancas' },
     { t: 'Comissionamento', r: '/new/collections/commission', e: 'comissoes' },
   ] },
-  { t: 'Contratos', i: 'fa-file-signature', c: [
+  { t: 'Contratos', i: '📝', c: [
     { t: 'Serviços', r: '/contrato/servico/', e: 'servicos' },
     { t: 'Contrato', r: '/contrato/', e: 'contratos' },
     { t: 'Termo de rescisão', r: '/contrato/termo_rescisao/', e: 'termos', f: { tipo: 'Rescisão' } },
@@ -77,13 +77,13 @@ const MENU = [
     { t: 'Planilha de contas a Receber', r: '/contrato/proximas-a-vencer/', rep: 'proximas-a-vencer' },
     { t: 'Consultores', r: '/contrato/consultor/list/', e: 'consultores' },
   ] },
-  { t: 'Nota Fiscal', i: 'fa-file-invoice', c: [
+  { t: 'Nota Fiscal', i: '🧾', c: [
     { t: 'Nota Fiscal', r: '/new/nota-fiscal/overview/', e: 'notas_fiscais' },
     { t: 'Serviços de Nota Fiscal', r: '/nota-fiscal/servico-nfs/', e: 'servicos_nfs' },
     { t: 'Relatório de Nota Faturada', r: '/nota-fiscal/relatorio-nota-faturada/', rep: 'nota-faturada' },
     { t: 'Empresas', r: '/new/nota-fiscal/business/', e: 'empresas' },
   ] },
-  { t: 'Atendimentos', i: 'fa-headset', c: [
+  { t: 'Atendimentos', i: '🎧', c: [
     { t: 'Dashboard', r: '/atendimentos/dashboard/', p: 'dashAtendimentos' },
     { t: 'Atendimentos', r: '/atendimentos/', e: 'atendimentos' },
     { t: 'Atendimentos Plataforma', r: '/atendimentos/atendimentos-list-plataforma/', e: 'atendimentos', f: { origem: 'Plataforma' } },
@@ -93,13 +93,13 @@ const MENU = [
     { t: 'Relatório de produtividade', r: '/atendimentos/rel-usuario/', rep: 'produtividade' },
     { t: 'Atendimentos (NPS)', r: '/atendimentos/rel-services-nps/', rep: 'nps' },
   ] },
-  { t: 'Ordens de serviço', i: 'fa-screwdriver-wrench', c: [
+  { t: 'Ordens de serviço', i: '📦', c: [
     { t: 'Ordens de serviço', r: '/ordem_servico/', e: 'ordens_servico' },
     { t: 'Agenda', r: '/ordem_servico/calendar-os/', p: 'agenda' },
     { t: 'Categorias', r: '/ordem_servico/categoria/', e: 'categorias_os' },
     { t: 'Técnicos', r: '/ordem_servico/tecnico/list/', e: 'tecnicos' },
   ] },
-  { t: 'Assistência Veicular', i: 'fa-life-ring', c: [
+  { t: 'Assistência Veicular', i: '🚗', c: [
     { t: 'Planos', r: '/veiculo/list-assistances/', e: 'planos_assistencia' },
     { t: 'Solicitações', r: '/assistencia-veicular/solicitations/', e: 'solicitacoes_assistencia' },
     { t: 'Histórico de inclusões', r: '/relatorio/rel-historico-assistencias/', rep: 'historico-assistencias' },
@@ -108,31 +108,31 @@ const MENU = [
     { t: 'Serviços', r: '/assistencia-veicular/servico/list/', e: 'servicos_assistencia' },
     { t: 'Motivos', r: '/assistencia-veicular/motive/list/', e: 'motivos_assistencia' },
   ] },
-  { t: 'Manutenções', i: 'fa-wrench', c: [
+  { t: 'Manutenções', i: '🔧', c: [
     { t: 'Plano de Manutenção', r: '/plano-manutencao/create/', e: 'planos_manutencao' },
     { t: 'Manutenções', r: '/manutencao/list/', e: 'manutencoes' },
     { t: 'Relatório de plano de manutenção', r: '/relatorio/rel-plano-manutencao/', rep: 'plano-manutencao' },
     { t: 'Despesas', r: '/manutencao/despesas-list/', e: 'despesas' },
   ] },
-  { t: 'Videomonitoramento', i: 'fa-video', isNew: true, c: [
+  { t: 'Videomonitoramento', i: '🎥', isNew: true, c: [
     { t: 'Ao vivo', r: '/cameras/streaming/', p: 'cameras' },
     { t: 'Histórico', r: '/cameras/historico/', e: 'gravacoes' },
   ] },
-  { t: 'Sinistros', i: 'fa-car-burst', c: [
+  { t: 'Sinistros', i: '⚠️', c: [
     { t: 'Sinistros', r: '/sinistros/list/', e: 'sinistros' },
     { t: 'Tipos de Sinistro', r: '/sinistros/tipos-list/', e: 'tipos_sinistro' },
     { t: 'Categorias de ocorrências', r: '/sinistros/categorias-list/', e: 'categorias_ocorrencia' },
     { t: 'Relatório de sinistros', r: '/sinistros/rel-sinistros-criados', rep: 'sinistros-criados' },
   ] },
-  { t: 'Vistorias', i: 'fa-clipboard-check', c: [
+  { t: 'Vistorias', i: '🔍', c: [
     { t: 'Questionários', r: '/vistoria/questionario/', e: 'questionarios', f: { modulo: 'Vistoria' } },
     { t: 'Vistorias', r: '/vistoria/questionario/resposta/', e: 'vistorias' },
   ] },
-  { t: 'CheckSystem', i: 'fa-list-check', isNew: true, c: [
+  { t: 'CheckSystem', i: '✅', isNew: true, c: [
     { t: 'Formulários', r: '/checksystem/form/', e: 'formularios_check' },
     { t: 'Questionários', r: '/checksystem/questionnaire/', e: 'questionarios', f: { modulo: 'CheckSystem' } },
   ] },
-  { t: 'Relatórios', i: 'fa-chart-column', c: [
+  { t: 'Relatórios', i: '📈', c: [
     { t: 'Rotas por ignição', r: '/relatorio/rel-rotas/', rep: 'rotas' },
     { t: 'Percurso e motorista', r: '/relatorio/rel-km-veiculos/', rep: 'km-veiculos' },
     { t: 'Estatísticas por veículo', r: '/relatorio/rel-km-dia/', rep: 'km-dia' },
@@ -158,24 +158,24 @@ const MENU = [
     { t: 'Relatório jornada de motorista', r: '/relatorio/rel-jornada-motorista/', rep: 'jornada-motorista' },
     { t: 'Relatório Tratativas', r: '/relatorio/rel-tratativas/', rep: 'tratativas' },
   ] },
-  { t: 'Anúncios', i: 'fa-bullhorn', r: '/new/announcements', e: 'anuncios', isNew: true },
-  { t: 'Configurações', i: 'fa-gear', c: [
+  { t: 'Anúncios', i: '📢', r: '/new/announcements', e: 'anuncios', isNew: true },
+  { t: 'Configurações', i: '⚙️', c: [
     { t: 'Painel de SMS', r: '/new/settings/notifications/sms', e: 'config_notificacao', f: { canal: 'SMS' } },
     { t: 'Painel de Whatsapp', r: '/new/settings/notifications/whatsapp', e: 'config_notificacao', f: { canal: 'WhatsApp' } },
     { t: 'Painel de Email', r: '/new/settings/notifications/email', e: 'config_notificacao', f: { canal: 'E-mail' } },
     { t: 'Painel de Push Notification', r: '/new/settings/notifications/push', e: 'config_notificacao', f: { canal: 'Push' } },
     { t: 'Histórico de Envio de Mensagens', r: '/new/settings/notifications/history', e: 'mensagens' },
   ] },
-  { t: 'Novidades', i: 'fa-newspaper', r: '/home/novidades/', p: 'novidades' },
+  { t: 'Novidades', i: '🎁', r: '/home/novidades/', p: 'novidades' },
 ];
 
 // Menu do Painel do Gestor (dono do MG-TRACK). Quem entra com login de gestor vê SOMENTE este menu;
 // o usuário comum nunca vê nem acessa estas rotas (g = rota restrita ao gestor).
 const MENU_GESTOR = [
-  { t: 'Empresas clientes', i: 'fa-building', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
-  { t: 'Planos', i: 'fa-layer-group', r: '/gestor/planos/', p: 'gPlanos', g: true },
+  { t: 'Empresas clientes', i: '🏢', r: '/gestor/empresas/', p: 'gEmpresas', g: true },
+  { t: 'Planos', i: '🗂️', r: '/gestor/planos/', p: 'gPlanos', g: true },
   // Financeiro próprio da gestão (custos e receitas da plataforma), como no painel do gestor do Gestão Locadora
-  { t: 'Financeiro', i: 'fa-dollar-sign', c: [
+  { t: 'Financeiro', i: '💳', c: [
     { t: 'Contas a receber', r: '/gestor/financeiro/receber/', p: 'gfReceber', g: true },
     { t: 'Contas a pagar', r: '/gestor/financeiro/pagar/', p: 'gfPagar', g: true },
     { t: 'Caixa e bancos', r: '/gestor/financeiro/caixa/', p: 'gfCaixa', g: true },
@@ -183,20 +183,20 @@ const MENU_GESTOR = [
     { t: 'Categorias', r: '/gestor/financeiro/categorias/', p: 'gfCategorias', g: true },
     { t: 'Fornecedores', r: '/gestor/financeiro/fornecedores/', p: 'gfFornecedores', g: true },
   ] },
-  { t: 'Equipamentos', i: 'fa-microchip', c: [
+  { t: 'Equipamentos', i: '📡', c: [
     ...MENU.find(m => m.t === 'Equipamentos').c,
     { t: 'Transferir para empresa', r: '/gestor/equipamentos/transferir/', p: 'gTransferirEquip', g: true },
   ] },
-  { t: 'Termo de uso', i: 'fa-file-contract', c: [
+  { t: 'Termo de uso', i: '📜', c: [
     { t: 'Texto do termo', r: '/gestor/termo/', p: 'gTermo', g: true },
     { t: 'Aceites do termo', r: '/gestor/aceites/', p: 'gAceites', g: true },
   ] },
-  { t: 'Site', i: 'fa-globe', c: [
+  { t: 'Site', i: '🌐', c: [
     { t: 'Textos do site', r: '/gestor/site-textos/', p: 'gSiteTextos', g: true },
     { t: 'Cores e imagens do site', r: '/gestor/site-visual/', p: 'gSiteVisual', g: true },
   ] },
-  { t: 'Administradores', i: 'fa-user-shield', r: '/gestor/administradores/', p: 'gAdministradores', g: true },
-  { t: 'Configurações', i: 'fa-gear', r: '/gestor/config/', p: 'gConfig', g: true },
+  { t: 'Administradores', i: '🛡️', r: '/gestor/administradores/', p: 'gAdministradores', g: true },
+  { t: 'Configurações', i: '⚙️', r: '/gestor/config/', p: 'gConfig', g: true },
 ];
 
 // Rotas extras (fora do menu)

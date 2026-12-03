@@ -14,6 +14,8 @@ function comInterruptor(chaveLocal, telaMgtrack, telaLeandroloc) {
       // Caixa nova a cada troca: uma resposta atrasada da outra fonte não aparece na tela
       const caixa = document.createElement('div');
       caixa.dataset.dash = '';
+      runCleanup();
+      cabecalho();
       $('[data-dash]', el).replaceWith(caixa);
       try { await (fonte === 'leandroloc' ? telaLeandroloc(caixa) : telaMgtrack(caixa)); }
       catch (e) { if (caixa.isConnected) caixa.innerHTML = `<div class="alert alert-danger"><i class="fa fa-triangle-exclamation"></i><div>${esc(e.message)}</div></div>`; }
@@ -50,8 +52,8 @@ async function dashLeandroloc(el) {
 
   const d = r.dados, f = d.financeiro, fr = d.frota, ct = d.contratos;
   const base = (r.url || '') + '/app.html#/';
-  const card = (cls, icon, valor, desc, rota, detalhe = '') => `<a class="stat ${cls}" href="${esc(base + rota)}" target="_blank" rel="noopener"><i class="fa ${icon} bg-icon"></i>
-    <div class="num">${esc(valor)}</div><div class="desc">${esc(desc)}</div><div class="more"><span>${esc(detalhe || 'Abrir no LeandroLoc')}</span><i class="fa fa-arrow-up-right-from-square"></i></div></a>`;
+  const card = (cls, icon, valor, desc, rota, detalhe = '') => `<a class="stat ${cls}" href="${esc(base + rota)}" target="_blank" rel="noopener">
+    <div class="desc">${esc(desc)}</div><div class="num">${esc(valor)}</div><div class="more">${esc(detalhe || 'Abrir no LeandroLoc')} ↗</div></a>`;
   const resultado = f.recebido_mes - f.pago_mes;
   const lista = (itens, quem) => `<div class="widget-list"><table class="tbl"><thead><tr><th>Vencimento</th><th>Descrição</th><th class="num">Valor</th></tr></thead><tbody>${
     itens.map(x => `<tr><td>${fmt.date(x.vencimento)}${x.atrasado ? ' <span class="label danger">Atrasado</span>' : ''}</td>
@@ -88,8 +90,8 @@ async function dashLeandroloc(el) {
   if (!el.isConnected) return;
   chart($('[data-mensal]', el), { type: 'bar',
     data: { labels: d.mensal.map(m => fmt.monthLabel(m.mes)), datasets: [
-      { label: 'Receitas', data: d.mensal.map(m => m.receitas), backgroundColor: '#3598DC', borderRadius: 3, maxBarThickness: 22 },
-      { label: 'Despesas', data: d.mensal.map(m => m.despesas), backgroundColor: '#E7505A', borderRadius: 3, maxBarThickness: 22 }] },
+      { label: 'Receitas', data: d.mensal.map(m => m.receitas), backgroundColor: '#0ea5e9', borderRadius: 3, maxBarThickness: 22 },
+      { label: 'Despesas', data: d.mensal.map(m => m.despesas), backgroundColor: '#e11d48', borderRadius: 3, maxBarThickness: 22 }] },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt.money(c.parsed.y)}` } } },
       scales: { y: { beginAtZero: true, ticks: { callback: v => 'R$ ' + Number(v).toLocaleString('pt-BR', { notation: 'compact' }) } }, x: { grid: { display: false } } } } });

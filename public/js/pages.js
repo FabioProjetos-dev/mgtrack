@@ -1,7 +1,8 @@
 // Páginas especiais (dashboards, monitoramento, agenda, relatórios...)
 if (window.Chart) {
-  Chart.defaults.font.family = '"Open Sans", sans-serif';
-  Chart.defaults.color = '#666';
+  Chart.defaults.font.family = '"Segoe UI", Roboto, Arial, sans-serif';
+  Chart.defaults.color = '#64748b';
+  Chart.defaults.borderColor = '#f1f5f9';
   Chart.defaults.plugins.legend.labels.boxWidth = 12;
 }
 function chart(canvas, cfg) {
@@ -11,14 +12,14 @@ function chart(canvas, cfg) {
   return c;
 }
 const CONN = {
-  online: { label: 'Veículos Online', color: '#26C281', route: '/relatorio/rel-online/' },
-  off24: { label: 'Offline até 24h', color: '#F1C40F', route: '/relatorio/rel-offline/1/' },
-  off36: { label: 'Offline até 36h', color: '#E7505A', route: '/relatorio/rel-offline/2/' },
-  off36p: { label: 'Offline +36h', color: '#E7505A', route: '/relatorio/rel-offline/3/' },
+  online: { label: 'Veículos online', color: '#22c55e', route: '/relatorio/rel-online/' },
+  off24: { label: 'Offline até 24h', color: '#eab308', route: '/relatorio/rel-offline/1/' },
+  off36: { label: 'Offline até 36h', color: '#f97316', route: '/relatorio/rel-offline/2/' },
+  off36p: { label: 'Offline +36h', color: '#dc2626', route: '/relatorio/rel-offline/3/' },
 };
 const go = r => { location.hash = '#' + r; };
 const monthOptions = (n, sel) => { const out = []; const d = new Date(); for (let i = 0; i < n; i++) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); const v = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; out.push(`<option value="${v}" ${v === sel ? 'selected' : ''}>${pad(x.getMonth() + 1)}/${x.getFullYear()}</option>`); } return out.join(''); };
-const statCard = (cls, icon, num, desc, route) => `<a class="stat ${cls}" href="#${route}"><i class="fa ${icon} bg-icon"></i><div class="num">${num}</div><div class="desc">${esc(desc)}</div><div class="more"><span>Ver mais</span><i class="fa fa-arrow-circle-right"></i></div></a>`;
+const statCard = (cls, icon, num, desc, route) => `<a class="stat ${cls}" href="#${route}"><div class="desc">${esc(desc)}</div><div class="num">${num}</div><div class="more">Ver mais →</div></a>`;
 
 const Pages = {};
 
@@ -37,17 +38,8 @@ Pages.dashGestao = async el => {
   }
 
   function renderAll(d) {
-    const c = d.cards;
     el.innerHTML = `
-      <div class="stats">
-        ${statCard('blue', 'fa-car', c.veiculos, 'Total de Veículos', '/veiculo/list/')}
-        ${statCard('red', 'fa-handshake', c.comodato, 'Clientes Comodato', '/pessoa/')}
-        ${statCard('cyan', 'fa-desktop', c.plataforma, 'Clientes Plataforma', '/pessoa/')}
-        ${statCard('purple', 'fa-boxes-stacked', c.estoque, 'Rastreadores em Estoque', '/equipamento/estoque/')}
-      </div>
-      ${portlet({ title: 'Status de conectividade da frota', icon: 'fa-signal', body: `<div class="gauges">${Object.entries(CONN).map(([k, g]) => `
-        <div class="gauge" data-go="${g.route}"><div class="ring"><canvas data-gauge="${k}"></canvas><div class="pct">${d.conn.total ? Math.round(d.conn[k] / d.conn.total * 100) : 0}%<small>${d.conn[k]} veíc.</small></div></div>
-        <div class="g-title">${g.label}</div></div>`).join('')}</div>` })}
+      <div data-operacao><div class="loading">Carregando rastreadores...</div></div>
       <div class="grid-2 row-gap">
         ${portlet({ title: 'Vendas', icon: 'fa-chart-column', collapsible: true, tools: `<select class="input input-sm" data-mes>${monthOptions(13, d.mes)}</select>`, body: '<div class="chart-box"><canvas data-vendas></canvas></div>' })}
         ${portlet({ title: 'Aniversariantes', icon: 'fa-cake-candles', body: `<div class="tabs"><button data-tab="passado">Mês passado</button><button data-tab="atual" class="on">Este mês</button><button data-tab="proximo">Próximo mês</button></div><div data-aniv></div>` })}
@@ -67,12 +59,7 @@ Pages.dashGestao = async el => {
         ${healthWidget('Veículos com posição antiga', 'fa-clock-rotate-left', d.saude.antiga, r => `<td>${esc(r.placa)}</td><td>${fmt.datetime(r.ultima_posicao)}</td><td>${fmt.datetime(r.ultima_conexao)}</td>`, ['Veículo', 'Última posição', 'Última conexão'])}
       </div>`;
 
-    for (const k of Object.keys(CONN)) {
-      const v = d.conn[k], t = d.conn.total || 1;
-      chart($(`[data-gauge="${k}"]`, el), { type: 'doughnut', data: { datasets: [{ data: [v, t - v], backgroundColor: [CONN[k].color, '#EEF1F5'], borderWidth: 0 }] },
-        options: { cutout: '80%', responsive: true, maintainAspectRatio: true, events: [], plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 700 } } });
-    }
-    $$('[data-go]', el).forEach(g => g.onclick = () => go(g.dataset.go));
+    centralOperacao($('[data-operacao]', el));
 
     charts.vendas = chart($('[data-vendas]', el), { type: 'bar', data: vendasData(d.vendas),
       options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: ctx => 'Mensalidades: ' + fmt.money(d.vendas[ctx.dataIndex]?.valor) } } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
@@ -102,11 +89,11 @@ Pages.dashGestao = async el => {
       options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } } });
   }
   function renderOS(d) { if (charts.os) { charts.os.data = osData(d.os); charts.os.update(); } }
-  const vendasData = v => ({ labels: v.length ? v.map(x => x.consultor) : ['Sem vendas no mês'], datasets: [{ label: 'Vendas', data: v.length ? v.map(x => x.qtd) : [0], backgroundColor: '#67B7DC', borderRadius: 3, maxBarThickness: 60 }] });
-  const osData = o => ({ labels: o.months.map(fmt.monthLabel), datasets: o.series.map(s => ({ label: s.nome, data: s.data, backgroundColor: s.cor || '#67B7DC', maxBarThickness: 46 })) });
+  const vendasData = v => ({ labels: v.length ? v.map(x => x.consultor) : ['Sem vendas no mês'], datasets: [{ label: 'Vendas', data: v.length ? v.map(x => x.qtd) : [0], backgroundColor: '#38bdf8', borderRadius: 3, maxBarThickness: 60 }] });
+  const osData = o => ({ labels: o.months.map(fmt.monthLabel), datasets: o.series.map(s => ({ label: s.nome, data: s.data, backgroundColor: s.cor || '#38bdf8', maxBarThickness: 46 })) });
   function healthWidget(title, icon, rows, tr, heads) {
     return portlet({ title, icon, tools: '<span class="label info">Hoje</span>', body: `<div class="widget-list"><table class="tbl"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead>
-      <tbody>${rows.length ? rows.map(r => `<tr>${tr(r)}</tr>`).join('') : `<tr><td colspan="${heads.length}" class="empty"><i class="fa fa-circle-check" style="color:#26C281"></i> Nenhum veículo</td></tr>`}</tbody></table></div>` });
+      <tbody>${rows.length ? rows.map(r => `<tr>${tr(r)}</tr>`).join('') : `<tr><td colspan="${heads.length}" class="empty"><i class="fa fa-circle-check" style="color:#22c55e"></i> Nenhum veículo</td></tr>`}</tbody></table></div>` });
   }
   await load(true);
 };
@@ -139,9 +126,9 @@ Pages.dashFinanceiro = async el => {
       </div>`;
     $('[data-mes]', el).onchange = e => { mes = e.target.value; load(); };
     chart($('[data-serie]', el), { type: 'bar', data: { labels: d.serie.months.map(fmt.monthLabel), datasets: [
-      { label: 'Receitas', data: d.serie.receitas, backgroundColor: '#26C281', borderRadius: 3 }, { label: 'Despesas', data: d.serie.despesas, backgroundColor: '#E7505A', borderRadius: 3 }] },
+      { label: 'Receitas', data: d.serie.receitas, backgroundColor: '#22c55e', borderRadius: 3 }, { label: 'Despesas', data: d.serie.despesas, backgroundColor: '#e11d48', borderRadius: 3 }] },
       options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt.money(c.raw)}` } } }, scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => 'R$ ' + nf.format(v / 1000) + 'k' } } } } });
-    chart($('[data-cat]', el), { type: 'doughnut', data: { labels: d.porCategoria.map(x => x.nome), datasets: [{ data: d.porCategoria.map(x => x.s), backgroundColor: ['#3598DC', '#E7505A', '#32C5D2', '#8E44AD', '#F1C40F', '#26C281', '#67B7DC', '#5C6D7E'], borderWidth: 1 }] },
+    chart($('[data-cat]', el), { type: 'doughnut', data: { labels: d.porCategoria.map(x => x.nome), datasets: [{ data: d.porCategoria.map(x => x.s), backgroundColor: ['#0ea5e9', '#e11d48', '#6366f1', '#a855f7', '#eab308', '#22c55e', '#38bdf8', '#64748b'], borderWidth: 1 }] },
       options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: c => `${c.label}: ${fmt.money(c.raw)}` } } } } });
   }
   await load();
@@ -167,14 +154,14 @@ Pages.dashAtendimentos = async el => {
         <table class="tbl"><thead><tr><th>Responsável</th><th class="num">Total</th><th class="num">Resolvidos</th></tr></thead><tbody>
         ${d.responsaveis.map(r => `<tr><td>${esc(r.k)}</td><td class="num">${r.n}</td><td class="num">${r.resolvidos}</td></tr>`).join('')}</tbody></table>` })}
     </div>`;
-  chart($('[data-canal]', el), { type: 'doughnut', data: { labels: d.canal.map(x => x.k), datasets: [{ data: d.canal.map(x => x.n), backgroundColor: ['#3598DC', '#26C281', '#8E44AD', '#32C5D2', '#F1C40F'] }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
+  chart($('[data-canal]', el), { type: 'doughnut', data: { labels: d.canal.map(x => x.k), datasets: [{ data: d.canal.map(x => x.n), backgroundColor: ['#0ea5e9', '#22c55e', '#a855f7', '#6366f1', '#eab308'] }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
   const prios = ['Baixa', 'Média', 'Alta', 'Urgente'];
-  chart($('[data-prio]', el), { type: 'bar', data: { labels: prios, datasets: [{ data: prios.map(p => by(d.prioridade, p)), backgroundColor: ['#659BE0', '#32C5D2', '#F1C40F', '#E7505A'], borderRadius: 3 }] },
+  chart($('[data-prio]', el), { type: 'bar', data: { labels: prios, datasets: [{ data: prios.map(p => by(d.prioridade, p)), backgroundColor: ['#38bdf8', '#6366f1', '#eab308', '#e11d48'], borderRadius: 3 }] },
     options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } } });
 };
 
 // ───────────────────────────── Painel de Monitoramento (mapa)
-function vColor(v) { if (v.conexao === 'online') return v.bloqueado ? '#8E44AD' : v.ignicao ? '#26C281' : '#3598DC'; return v.conexao === 'off24' ? '#F1C40F' : '#E7505A'; }
+function vColor(v) { if (v.conexao === 'online') return v.bloqueado ? '#a855f7' : v.ignicao ? '#22c55e' : '#0ea5e9'; return CONN[v.conexao]?.color || '#dc2626'; }
 const CONN_TXT = { online: 'Online', off24: 'Offline ≤24h', off36: 'Offline ≤36h', off36p: 'Offline +36h' };
 const vIcon = t => ({ Moto: 'fa-motorcycle', 'Caminhão': 'fa-truck', 'Utilitário': 'fa-truck-pickup' }[t] || 'fa-car');
 const MONITOR_FILTERS = { todos: ['Todos', () => true], online: ['Online', v => v.conexao === 'online'], mov: ['Em movimento', v => v.conexao === 'online' && v.velocidade > 0],
@@ -192,7 +179,7 @@ function popupHTML(v) {
   return `<div class="popup"><b><i class="fa ${vIcon(v.tipo)}"></i> ${esc(v.placa)}</b> <span class="label" style="background:${vColor(v)}">${CONN_TXT[v.conexao]}</span>
     <table><tr><td>Veículo</td><td>${esc(v.marca)} ${esc(v.modelo || '')}</td></tr><tr><td>Cliente</td><td>${esc(v.cliente || '-')}</td></tr>
     <tr><td>Motorista</td><td>${esc(v.motorista || '-')}</td></tr><tr><td>Velocidade</td><td>${v.velocidade || 0} km/h</td></tr>
-    <tr><td>Ignição</td><td>${v.ignicao ? 'Ligada' : 'Desligada'}${v.bloqueado ? ' · <b style="color:#8E44AD">BLOQUEADO</b>' : ''}</td></tr>
+    <tr><td>Ignição</td><td>${v.ignicao ? 'Ligada' : 'Desligada'}${v.bloqueado ? ' · <b style="color:#a855f7">BLOQUEADO</b>' : ''}</td></tr>
     <tr><td>Odômetro</td><td>${fmt.km(v.odometro)}</td></tr><tr><td>Posição</td><td>${fmt.datetime(v.ultima_posicao)}</td></tr><tr><td>Conexão</td><td>${fmt.datetime(v.ultima_conexao)}</td></tr></table>
     <div class="btns"><button class="btn btn-sm btn-red" data-cmd="Bloquear" data-v="${v.id}"><i class="fa fa-lock"></i> Bloquear</button>
     <button class="btn btn-sm btn-green" data-cmd="Desbloquear" data-v="${v.id}"><i class="fa fa-lock-open"></i> Desbloquear</button>
@@ -240,7 +227,7 @@ Pages.monitor = async el => {
       else { m.setLatLng([v.lat, v.lng]); m.setIcon(icon); }
       m.setPopupContent(popupHTML(v));
     }
-    if (!cercaLayer) { cercaLayer = L.layerGroup(data.cercas.map(c => L.circle([c.lat, c.lng], { radius: c.raio || 300, color: c.cor || '#36C6D3', weight: 2, fillOpacity: .08 }).bindTooltip(c.nome))).addTo(map); }
+    if (!cercaLayer) { cercaLayer = L.layerGroup(data.cercas.map(c => L.circle([c.lat, c.lng], { radius: c.raio || 300, color: c.cor || '#0ea5e9', weight: 2, fillOpacity: .08 }).bindTooltip(c.nome))).addTo(map); }
     if (!fitted && data.veiculos.length) { fitted = true; const pts = data.veiculos.filter(v => v.lat != null).map(v => [v.lat, v.lng]); if (pts.length) map.fitBounds(pts, { padding: [30, 30] }); }
   }
   function renderEvents() {
@@ -395,7 +382,7 @@ Pages.agenda = async el => {
   let cur = new Date(); cur = new Date(cur.getFullYear(), cur.getMonth(), 1);
   let tecnico = '';
   const [tecs, cats] = await Promise.all([options('tecnicos'), api('/e/categorias_os?limit=all')]);
-  const color = id => cats.rows.find(c => c.id === id)?.cor || '#67B7DC';
+  const color = id => cats.rows.find(c => c.id === id)?.cor || '#38bdf8';
   async function render() {
     const start = addDays(cur, -cur.getDay()), end = addDays(start, 41);
     const d = await api('/e/ordens_servico' + qs({ limit: 'all', de: isoDate(start), ate: isoDate(end), tecnico_id: tecnico, sort: 'data_agendamento', dir: 'asc' }));
@@ -455,7 +442,7 @@ Pages.minhaConta = async el => {
     <div class="form-group"><label class="lb">Nome</label><input class="input" name="nome" value="${esc(me.nome)}" required></div>
     <div class="form-group"><label class="lb">Login</label><input class="input" value="${esc(me.login)}" disabled></div>
     <div class="form-group"><label class="lb">E-mail</label><input class="input" type="email" name="email" value="${esc(me.email || '')}"></div>
-    <hr style="border:0;border-top:1px solid #EEF1F5;margin:20px 0"><p class="text-muted">Alterar senha (opcional)</p>
+    <hr style="border:0;border-top:1px solid #e2e8f0;margin:20px 0"><p class="text-muted">Alterar senha (opcional)</p>
     <div class="form-grid"><div><label class="lb">Senha atual</label><input class="input" type="password" name="senha_atual" autocomplete="current-password"></div>
     <div><label class="lb">Nova senha</label><input class="input" type="password" name="senha_nova" autocomplete="new-password"></div></div>
     <p style="margin-top:20px"><button class="btn btn-primary"><i class="fa fa-check"></i> Salvar</button></p></form>` });

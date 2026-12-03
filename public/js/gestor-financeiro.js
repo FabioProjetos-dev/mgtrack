@@ -44,7 +44,7 @@ async function modalBaixa(tipo, titulo, depois) {
     title: `${t.verbo}: ${titulo.descricao}`, saveText: 'Confirmar ' + t.verbo.toLowerCase(),
     before: `<div class="alert alert-info"><i class="fa fa-circle-info"></i><div>
       ${titulo[t.parte + '_nome'] ? `${t.rotuloParte}: <b>${esc(titulo[t.parte + '_nome'])}</b> · ` : ''}
-      Vencimento: <b ${atraso > 0 ? 'style="color:#e7505a"' : ''}>${fmt.date(titulo.vencimento)}</b>${atraso > 0 ? ` (${atraso} dia(s) de atraso)` : ''} ·
+      Vencimento: <b ${atraso > 0 ? 'style="color:#dc2626"' : ''}>${fmt.date(titulo.vencimento)}</b>${atraso > 0 ? ` (${atraso} dia(s) de atraso)` : ''} ·
       Valor original: <b>${moeda(titulo.valor)}</b></div></div>`,
     values: {
       data_pagamento: hj, forma_pagamento: titulo.forma_pagamento || 'PIX', juros: jurosSugerido || '',
@@ -332,9 +332,9 @@ Pages.gfCaixa = async el => {
       { t: 'Tipo', k: 'tipo', render: l => l.vinculada ? lbl('Asaas', 'info') + (l.integracao_ambiente === 'sandbox' ? ' sandbox' : '') : esc((TIPOS_CONTA.find(x => x[0] === l.tipo) || [, l.tipo])[1] || '') },
       { t: 'Banco', k: 'banco' },
       { t: 'Saldo inicial', k: 'saldo_inicial', cls: 'num', render: l => l.vinculada ? '<span class="text-muted">—</span>' : moeda(l.saldo_inicial) },
-      { t: 'Saldo atual', k: 'saldo_atual', cls: 'num', total: true, render: l => `<b style="color:${l.saldo_atual < 0 ? '#e7505a' : 'inherit'}">${moeda(l.saldo_atual)}</b>` },
+      { t: 'Saldo atual', k: 'saldo_atual', cls: 'num', total: true, render: l => `<b style="color:${l.saldo_atual < 0 ? '#dc2626' : 'inherit'}">${moeda(l.saldo_atual)}</b>` },
       { t: 'Atualização', k: 'saldo_real_em', render: l => !l.vinculada ? '' : l.sinc_erro
-        ? `<span style="color:#e7505a" title="${esc(l.sinc_erro)}"><i class="fa fa-triangle-exclamation"></i> ${esc(l.sinc_erro.slice(0, 60))}</span>`
+        ? `<span style="color:#dc2626" title="${esc(l.sinc_erro)}"><i class="fa fa-triangle-exclamation"></i> ${esc(l.sinc_erro.slice(0, 60))}</span>`
         : `<span class="text-muted">${fmt.datetime(l.saldo_real_em)}</span>` },
       { t: 'Situação', k: 'ativo', render: l => l.ativo ? lbl('Ativa', 'success') : lbl('Inativa') },
     ],
@@ -376,8 +376,8 @@ Pages.gfCaixa = async el => {
         ? `<span style="${l.ignorado ? 'opacity:.55' : ''}">${lbl('Asaas', 'info')} ${esc(l.descricao || '')}${l.ignorado ? ' <span class="text-muted">(transferência entre contas — fora do resultado)</span>' : ''}</span>`
         : esc(l.descricao || ''), csv: l => l.descricao || '' },
       { t: 'Empresa/fornecedor', k: 'pessoa' }, { t: 'Categoria', k: 'categoria' }, { t: 'Conta', k: 'conta' },
-      { t: 'Entrada', k: 'entrada', cls: 'num', render: l => l.valor > 0 ? `<span style="color:#26a65b">${moeda(l.valor)}</span>` : '', csv: l => l.valor > 0 ? String(l.valor).replace('.', ',') : '' },
-      { t: 'Saída', k: 'saida', cls: 'num', render: l => l.valor < 0 ? `<span style="color:#e7505a">${moeda(-l.valor)}</span>` : '', csv: l => l.valor < 0 ? String(-l.valor).replace('.', ',') : '' },
+      { t: 'Entrada', k: 'entrada', cls: 'num', render: l => l.valor > 0 ? `<span style="color:#16a34a">${moeda(l.valor)}</span>` : '', csv: l => l.valor > 0 ? String(l.valor).replace('.', ',') : '' },
+      { t: 'Saída', k: 'saida', cls: 'num', render: l => l.valor < 0 ? `<span style="color:#dc2626">${moeda(-l.valor)}</span>` : '', csv: l => l.valor < 0 ? String(-l.valor).replace('.', ',') : '' },
       { t: 'Saldo', k: 'saldo', cls: 'num', render: l => moeda(l.saldo), csv: l => String(l.saldo).replace('.', ',') },
     ],
     actions: [{

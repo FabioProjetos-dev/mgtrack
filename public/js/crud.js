@@ -132,7 +132,7 @@ function inputHTML(f, v, readonly) {
     case 'date': return `<input class="input" type="date" ${name} value="${esc(v ? String(v).slice(0, 10) : '')}" ${dis}>`;
     case 'datetime': return `<input class="input" type="datetime-local" ${name} value="${esc(v ? String(v).slice(0, 16).replace(' ', 'T') : '')}" ${dis}>`;
     case 'time': return `<input class="input" type="time" ${name} value="${esc(v ?? '')}" ${dis}>`;
-    case 'color': return `<input class="input" type="color" ${name} value="${esc(v || '#36C6D3')}" style="padding:2px;height:34px" ${dis}>`;
+    case 'color': return `<input class="input" type="color" ${name} value="${esc(v || '#0ea5e9')}" style="padding:2px;height:34px" ${dis}>`;
     case 'password': return `<input class="input" type="password" ${name} autocomplete="new-password" placeholder="${v === undefined ? '' : 'Deixe em branco para manter'}" ${dis}>`;
     case 'email': return `<input class="input" type="email" ${name} value="${esc(v ?? '')}" ${dis}>`;
     case 'tel': return `<input class="input" type="tel" ${name} value="${esc(v ?? '')}" ${dis}>`;

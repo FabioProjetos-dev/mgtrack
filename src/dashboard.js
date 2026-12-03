@@ -24,17 +24,6 @@ function makeDashboard() {
   const r = express.Router();
 
   r.get('/dashboard/gestao', async (req, res) => {
-    const [veic, comodato, plataforma, estoque] = await Promise.all([
-      one("SELECT COUNT(*) n FROM veiculos WHERE status = 'Ativo'"),
-      one("SELECT COUNT(*) n FROM pessoas WHERE modalidade = 'Comodato' AND status = 'Ativo'"),
-      one("SELECT COUNT(*) n FROM pessoas WHERE modalidade = 'Plataforma' AND status = 'Ativo'"),
-      one("SELECT COUNT(*) n FROM equipamentos WHERE status = 'Em estoque'"),
-    ]);
-    const cards = { veiculos: veic.n, comodato: comodato.n, plataforma: plataforma.n, estoque: estoque.n };
-    const conn = { online: 0, off24: 0, off36: 0, off36p: 0 };
-    for (const x of await query(`SELECT ${CONN} c, COUNT(*) n FROM veiculos v WHERE v.status = 'Ativo' GROUP BY 1`)) conn[x.c] = x.n;
-    conn.total = Object.values(conn).reduce((a, b) => a + b, 0);
-
     // Vendas (contratos iniciados no mês) por consultor
     const mes = validMonth(req.query.mes);
     const vendas = await query(`SELECT COALESCE(c.nome,'Sem consultor') consultor, COUNT(k.id) qtd, COALESCE(SUM(k.valor_mensal),0) valor
@@ -72,8 +61,47 @@ function makeDashboard() {
       ORDER BY EXTRACT(DAY FROM data_nascimento)`, [((m + k + 12) % 12) + 1]);
     const [passado, atual, proximo] = await Promise.all([aniv(-1), aniv(0), aniv(1)]);
 
-    res.json({ cards, conn, mes, vendas, os: { months, series: Object.values(series) },
+    res.json({ mes, vendas, os: { months, series: Object.values(series) },
       saude: { excesso, travados, antiga }, aniversariantes: { passado, atual, proximo } });
+  });
+
+  // Central de operações: indicadores, pizzas, alertas, rede, rastreadores, instalações do dia e clientes.
+  // Consultada de novo a cada 30 s enquanto o Dashboard de Gestão está aberto.
+  r.get('/dashboard/operacao', async (req, res) => {
+    const VENCIDA = `r.status = 'Aberto' AND r.vencimento < ${TODAY}`;
+    const months = lastMonths(8);
+    const porMes = cond => query(`SELECT to_char(${cond.campo},'YYYY-MM') m, COUNT(*) n FROM contratos
+      WHERE ${cond.campo} >= ?::date AND ${cond.campo} <= ${TODAY} ${cond.extra} GROUP BY 1`, [months[0] + '-01']);
+    const [modalidades, inad, estoque, rastreadores, alertas, totalAlertas, instalacoes, clientes, mrr, ativ, canc] = await Promise.all([
+      query("SELECT COALESCE(NULLIF(modalidade,''),'Não informada') nome, COUNT(*) n FROM pessoas WHERE status = 'Ativo' GROUP BY 1 ORDER BY 2 DESC"),
+      one(`SELECT COUNT(DISTINCT p.id) n FROM contas_receber r JOIN pessoas p ON p.id = r.pessoa_id WHERE p.status = 'Ativo' AND ${VENCIDA}`),
+      query("SELECT COALESCE(NULLIF(TRIM(modelo),''),'Sem modelo') nome, COUNT(*) n FROM equipamentos WHERE status = 'Em estoque' GROUP BY 1 ORDER BY 2 DESC, 1"),
+      query(`SELECT v.id, v.placa, v.velocidade, v.ignicao, v.bloqueado, v.lat, v.lng, v.ultima_conexao, v.ultima_posicao, ${CONN} conexao,
+          p.nome cliente, p.cidade, q.imei, q.modelo, o.nome operadora
+        FROM veiculos v LEFT JOIN pessoas p ON p.id = v.pessoa_id LEFT JOIN equipamentos q ON q.id = v.equipamento_id
+        LEFT JOIN chips c ON c.id = q.chip_id LEFT JOIN operadoras o ON o.id = c.operadora_id
+        WHERE v.status = 'Ativo' ORDER BY v.placa`),
+      query(`SELECT e.id, e.tipo, e.data, e.descricao, e.veiculo_id, v.placa, p.nome cliente FROM eventos e
+        LEFT JOIN veiculos v ON v.id = e.veiculo_id LEFT JOIN pessoas p ON p.id = v.pessoa_id
+        WHERE e.tratado IS DISTINCT FROM 1 ORDER BY e.data DESC NULLS LAST LIMIT 20`),
+      one('SELECT COUNT(*) n FROM eventos WHERE tratado IS DISTINCT FROM 1'),
+      query(`SELECT o.id, o.numero, o.status, o.data_agendamento, c.nome categoria, p.nome cliente, v.placa, t.nome tecnico
+        FROM ordens_servico o LEFT JOIN categorias_os c ON c.id = o.categoria_id LEFT JOIN pessoas p ON p.id = o.pessoa_id
+        LEFT JOIN veiculos v ON v.id = o.veiculo_id LEFT JOIN tecnicos t ON t.id = o.tecnico_id
+        WHERE o.data_agendamento::date = ${TODAY} ORDER BY o.data_agendamento`),
+      query(`SELECT p.id, p.nome, p.modalidade, COALESCE(f.total,0) total, COALESCE(f.online,0) "online", COALESCE(k.valor,0) valor, d.desde, ${TODAY} - d.desde dias
+        FROM pessoas p
+        LEFT JOIN (SELECT v.pessoa_id, COUNT(*) total, COUNT(*) FILTER (WHERE ${CONN} = 'online') "online" FROM veiculos v WHERE v.status = 'Ativo' GROUP BY 1) f ON f.pessoa_id = p.id
+        LEFT JOIN (SELECT pessoa_id, SUM(valor_mensal) valor FROM contratos WHERE status = 'Ativo' GROUP BY 1) k ON k.pessoa_id = p.id
+        LEFT JOIN (SELECT r.pessoa_id, MIN(r.vencimento) desde FROM contas_receber r WHERE ${VENCIDA} GROUP BY 1) d ON d.pessoa_id = p.id
+        WHERE p.status = 'Ativo' ORDER BY 6 DESC, 4 DESC, p.nome LIMIT 15`),
+      one("SELECT COALESCE(SUM(valor_mensal),0) s FROM contratos WHERE status = 'Ativo'"),
+      porMes({ campo: 'data_inicio', extra: '' }),
+      porMes({ campo: 'data_fim', extra: "AND status IN ('Rescindido','Encerrado')" }),
+    ]);
+    const serie = rows => months.map(m => rows.find(x => x.m === m)?.n || 0);
+    res.json({ modalidades, inadimplentes: inad.n, estoque, rastreadores, alertas, total_alertas: totalAlertas.n, instalacoes, clientes,
+      mensal_total: mrr.s, contratos: { months, ativacoes: serie(ativ), cancelamentos: serie(canc) } });
   });
 
   r.get('/dashboard/financeiro', async (req, res) => {

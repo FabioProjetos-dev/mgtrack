@@ -1,6 +1,7 @@
 # MG-TRACK — Rastreamento Veicular e Gestão
 
-Sistema web construído a partir de [mg-track-sistema.md](mg-track-sistema.md): mesmo menu, rotas, módulos e paleta de cores.
+Sistema web construído a partir de [mg-track-sistema.md](mg-track-sistema.md): mesmo menu, rotas e módulos.
+O visual segue o modelo do Gestão Locadora: menu preto com destaque vermelho, fundo cinza-claro e cartões brancos (`public/css/app.css`).
 Hospedagem na **Vercel** com banco **PostgreSQL** (Neon ou Supabase). O banco começa **vazio**: só são criados o usuário administrador e as 5 categorias de OS do sistema atual.
 
 O MG-TRACK é **vendido como serviço** (mesma lógica de revenda do Gestão Locadora): qualquer empresa cria a conta pelo site,
@@ -29,6 +30,13 @@ usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só
 **Usando Supabase em vez de Neon:** em Supabase → *Project Settings → Database → Connection string*, copie a string do **Transaction pooler** (porta 6543). Na Vercel, cadastre-a como `DATABASE_URL`.
 
 > As variáveis `ADMIN_LOGIN` e `ADMIN_PASSWORD` só valem na **primeira** inicialização, enquanto o banco ainda não tem usuários.
+
+## Dashboard de Gestão
+
+Abre com a **central de operações** (`public/js/operacao.js`, dados de `/api/dashboard/operacao`, atualizados a cada 30 segundos):
+indicadores, gráficos de pizza, alertas não tratados, rastreadores online por operadora e por modelo, tabela de rastreadores com detalhe e comandos,
+ordens de serviço do dia, clientes (mensalidade, atraso e saúde dos equipamentos) e ativações x cancelamentos de contratos.
+Depois vêm vendas, aniversariantes, ordens de serviço por mês e saúde dos equipamentos.
 
 ## Integração com o LeandroLoc
 
