@@ -12,6 +12,8 @@ const { makePublico, makeAssinatura } = require('./assinatura');
 const { makeGestor } = require('./gestor');
 const { makeLeandroloc, makeLeandrolocPublico } = require('./leandroloc');
 const plataforma = require('./plataforma');
+const { makeRegras } = require('./regras');
+const { makePortal } = require('./portal');
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,6 +57,9 @@ app.use('/api/integracao/leandroloc', makeLeandrolocPublico());
 
 // Integração com rastreadores (autenticada por token próprio, não por sessão)
 app.use('/api/integracao', makeIntegration());
+
+// Portal do cliente (login próprio, só leitura dos dados da pessoa)
+app.use('/api/cliente', makePortal());
 
 // Sessão: identifica o usuário e a conta dele. Daqui em diante tudo roda no contexto da conta
 // (as consultas só enxergam os dados dela — ver db.js). Com o teste encerrado ou a assinatura vencida,
@@ -123,6 +128,7 @@ app.get('/api/traccar/status', async (req, res) => {
 });
 
 app.use('/api', makeLeandroloc());
+app.use('/api', makeRegras());
 app.use('/api', makeCrud());
 app.use('/api', makeDashboard());
 app.use('/api', makeReports());
@@ -134,6 +140,7 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use((err, req, res, next) => {
   // Valor único repetido (ex.: IMEI já cadastrado em qualquer conta, login já usado)
   if (err.code === '23505') { err.status = 409; err.message = 'Já existe um cadastro com este valor (ex.: IMEI ou login já usado).'; }
+  if (err.type === 'entity.too.large') err.message = 'Arquivo ou envio grande demais (máximo de 3 MB por arquivo).';
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
   if (status >= 500) console.error(err);
   // Erros inesperados (sem status definido) não expõem detalhes; os tratados mostram sua mensagem

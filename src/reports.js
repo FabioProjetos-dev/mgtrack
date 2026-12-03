@@ -12,9 +12,10 @@ const R2 = x => `ROUND((${x})::numeric, 2)`, R1 = x => `ROUND((${x})::numeric, 1
 const HRS = (a, b) => `(EXTRACT(EPOCH FROM (${a} - ${b})) / 3600.0)`;
 const PER = col => `${col}::date BETWEEN ?::date AND ?::date`;
 
-const offCols = [['placa','Placa'],['veiculo','Veículo'],['cliente','Cliente'],['telefone','Telefone'],['imei','IMEI'],['ultima_conexao','Última conexão','datetime'],['horas','Horas offline','number']];
+const offCols = [['placa','Placa'],['veiculo','Veículo'],['cliente','Cliente'],['telefone','Telefone'],['imei','IMEI'],['ultima_conexao','Última conexão','datetime'],['horas','Horas offline','number'],['previsao','Previsão de reconexão','date'],['tratativa','Última tratativa']];
 const offline = cond => ({ q }) => query(`SELECT v.placa, v.marca || ' ' || COALESCE(v.modelo,'') veiculo, p.nome cliente, p.telefone, q.imei,
-    v.ultima_conexao, ${R1(HORAS)} horas FROM veiculos v LEFT JOIN pessoas p ON p.id = v.pessoa_id LEFT JOIN equipamentos q ON q.id = v.equipamento_id
+    v.ultima_conexao, ${R1(HORAS)} horas, (SELECT l.titulo || COALESCE(': ' || l.descricao,'') FROM linha_tempo l WHERE l.veiculo_id = v.id ORDER BY l.id DESC LIMIT 1) tratativa, (SELECT l.previsao_reconexao FROM linha_tempo l WHERE l.veiculo_id = v.id AND l.previsao_reconexao IS NOT NULL ORDER BY l.id DESC LIMIT 1) previsao
+    FROM veiculos v LEFT JOIN pessoas p ON p.id = v.pessoa_id LEFT JOIN equipamentos q ON q.id = v.equipamento_id
     WHERE v.status='Ativo' AND ${cond} AND (v.placa ILIKE ? OR COALESCE(p.nome,'') ILIKE ?) ORDER BY v.ultima_conexao DESC NULLS LAST`, [like(q), like(q)]);
 const evCols = [['data','Data/hora','datetime'],['placa','Veículo'],['tipo','Evento'],['velocidade','Velocidade','number'],['descricao','Descrição'],['tratado','Tratado','bool']];
 const ev = tipos => ({ de, ate, q }) => query(`SELECT e.data, v.placa, e.tipo, e.velocidade, v.limite_velocidade limite, e.descricao, e.tratado, e.tratativa
@@ -114,9 +115,13 @@ const REPORTS = {
       FROM viagens t JOIN motoristas m ON m.id = t.motorista_id WHERE ${PER('t.inicio')} AND m.nome ILIKE ?
       GROUP BY 1, m.id, m.nome ORDER BY 1 DESC, motorista`, [de, ate, like(q)]) },
   'tratativas': { title: 'Relatório de tratativas', periodo: true,
-    cols: [['data','Data/hora','datetime'],['placa','Veículo'],['tipo','Evento'],['tratativa','Tratativa'],['tratado_em','Tratado em','datetime']],
-    run: ({ de, ate, q }) => query(`SELECT e.data, v.placa, e.tipo, e.tratativa, e.updated_at tratado_em FROM eventos e LEFT JOIN veiculos v ON v.id = e.veiculo_id
-      WHERE e.tratado = 1 AND ${PER('e.data')} AND (COALESCE(v.placa,'') ILIKE ? OR COALESCE(e.tratativa,'') ILIKE ?) ORDER BY e.data DESC`, [de, ate, like(q), like(q)]) },
+    cols: [['data','Data/hora','datetime'],['cliente','Cliente'],['usuario','Usuário'],['placa','Veículo'],['tipo','Tipo / evento'],['tratativa','Tratativa'],['previsao','Previsão de reconexão','date']],
+    run: ({ de, ate, q }) => query(`SELECT * FROM (
+        SELECT e.data, p.nome cliente, NULL::text usuario, v.placa, e.tipo, e.tratativa, NULL::date previsao FROM eventos e LEFT JOIN veiculos v ON v.id = e.veiculo_id LEFT JOIN pessoas p ON p.id = v.pessoa_id
+          WHERE e.tratado = 1 AND ${PER('e.data')}
+        UNION ALL SELECT l.data, p.nome, l.criado_por, v.placa, l.tipo, l.titulo || COALESCE(': ' || l.descricao,''), l.previsao_reconexao FROM linha_tempo l LEFT JOIN veiculos v ON v.id = l.veiculo_id
+          LEFT JOIN pessoas p ON p.id = l.pessoa_id WHERE ${PER('l.data')}
+      ) x WHERE COALESCE(placa,'') ILIKE ? OR COALESCE(tratativa,'') ILIKE ? OR COALESCE(cliente,'') ILIKE ? ORDER BY data DESC`, [de, ate, de, ate, like(q), like(q), like(q)]) },
   'historico-destinatarios': { title: 'Histórico de notificações a destinatários', periodo: true,
     cols: [['data','Data','datetime'],['canal','Canal'],['destinatario','Destinatário'],['mensagem','Mensagem'],['status','Status']],
     run: ({ de, ate, q }) => query(`SELECT * FROM mensagens WHERE ${PER('data')} AND (destinatario ILIKE ? OR COALESCE(mensagem,'') ILIKE ?) ORDER BY data DESC`, [de, ate, like(q), like(q)]) },
@@ -132,10 +137,48 @@ const REPORTS = {
       WHERE v.status='Ativo' AND NOT EXISTS (SELECT 1 FROM contratos k WHERE k.pessoa_id = v.pessoa_id AND k.status='Ativo') AND (v.placa ILIKE ? OR COALESCE(p.nome,'') ILIKE ?)
       ORDER BY v.placa`, [like(q), like(q)]) },
   'inadimplentes': { title: 'Relatório de inadimplentes',
-    cols: [['cliente','Cliente'],['telefone','Telefone'],['qtd','Títulos vencidos','number'],['total','Valor em aberto','money'],['desde','Vencido desde','date'],['dias','Dias de atraso','number']],
-    run: ({ q }) => query(`SELECT p.nome cliente, p.telefone, COUNT(r.id) qtd, SUM(r.valor) total, MIN(r.vencimento) desde,
+    cols: [['cliente','Cliente'],['cpf_cnpj','CPF/CNPJ'],['veiculos','Veículos','number'],['telefone','Telefone'],['qtd','Títulos vencidos','number'],['total','Valor em aberto','money'],['desde','Vencido desde','date'],['dias','Dias de atraso','number']],
+    run: ({ q }) => query(`SELECT p.nome cliente, p.cpf_cnpj, (SELECT COUNT(*) FROM veiculos v WHERE v.pessoa_id = p.id) veiculos, p.telefone, COUNT(r.id) qtd, SUM(r.valor) total, MIN(r.vencimento) desde,
       ${TODAY} - MIN(r.vencimento) dias FROM contas_receber r JOIN pessoas p ON p.id = r.pessoa_id
-      WHERE r.status='Aberto' AND r.vencimento < ${TODAY} AND p.nome ILIKE ? GROUP BY p.id, p.nome, p.telefone ORDER BY total DESC`, [like(q)]) },
+      WHERE r.status='Aberto' AND r.vencimento < ${TODAY} AND p.nome ILIKE ? GROUP BY p.id, p.nome, p.cpf_cnpj, p.telefone ORDER BY total DESC`, [like(q)]) },
+  // Só lista: o bloqueio é enviado por um operador, que confere se o veículo está parado em local seguro
+  'bloquear-inadimplentes': { title: 'Veículos a bloquear por inadimplência',
+    cols: [['placa','Veículo'],['cliente','Cliente'],['telefone','Telefone'],['desde','Vencido desde','date'],['dias','Dias de atraso','number'],['limite','Limite (dias)','number'],['velocidade','Velocidade','number'],['ultima_conexao','Última conexão','datetime']],
+    run: ({ q }) => query(`SELECT v.placa, p.nome cliente, p.telefone, d.desde, ${TODAY} - d.desde dias, COALESCE(p.bloqueio_dias,0) limite, v.velocidade, v.ultima_conexao
+      FROM veiculos v LEFT JOIN grupos_veiculo g ON g.id = v.grupo_id AND g.bloquear_inadimplente = 1 JOIN pessoas p ON p.id = CASE WHEN g.dono_id IS NOT NULL THEN g.dono_id ELSE v.pessoa_id END
+      JOIN (SELECT pessoa_id, MIN(vencimento) desde FROM contas_receber WHERE status = 'Aberto' AND vencimento < ${TODAY} GROUP BY 1) d ON d.pessoa_id = p.id
+      WHERE v.status = 'Ativo' AND COALESCE(v.bloqueado,0) = 0 AND (p.habilitar_bloqueio = 1 OR g.id IS NOT NULL) AND ${TODAY} - d.desde >= COALESCE(p.bloqueio_dias,0)
+      AND (v.placa ILIKE ? OR p.nome ILIKE ?) ORDER BY dias DESC`, [like(q), like(q)]) },
+  'saldo-bancos': { title: 'Saldo dos bancos',
+    cols: [['nome','Banco'],['agencia','Agência'],['conta','Conta'],['inicial','Saldo inicial','money'],['entradas','Recebimentos','money'],['saidas','Pagamentos','money'],['transf','Transferências','money'],['saldo','Saldo calculado','money']],
+    run: async ({ q }) => (await query(`SELECT b.nome, b.agencia, b.conta, COALESCE(b.saldo_inicial,0) inicial,
+        (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_receber WHERE banco_id = b.id AND status='Pago') entradas,
+        (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_pagar WHERE banco_id = b.id AND status='Pago') saidas,
+        (SELECT COALESCE(SUM(CASE WHEN destino_id = b.id THEN valor ELSE -valor END),0) FROM transferencias_banco WHERE b.id IN (origem_id, destino_id)) transf
+      FROM bancos b WHERE b.nome ILIKE ? ORDER BY b.nome`, [like(q)])).map(b => ({ ...b, saldo: Math.round((b.inicial + b.entradas - b.saidas + b.transf) * 100) / 100 })) },
+  'planilha-receber': { title: 'Planilha de contas a receber (cliente × mês, no ano da data final)', periodo: true,
+    cols: [['cliente','Cliente'], ...['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].map((m, i) => ['m' + (i + 1), m, 'money']), ['total','Total','money']],
+    run: ({ ate, q }) => query(`SELECT COALESCE(p.nome,'Sem cliente') cliente, ${Array.from({ length: 12 }, (_, i) => `SUM(CASE WHEN EXTRACT(MONTH FROM r.vencimento) = ${i + 1} THEN r.valor ELSE 0 END) m${i + 1}`).join(', ')}, SUM(r.valor) total
+      FROM contas_receber r LEFT JOIN pessoas p ON p.id = r.pessoa_id WHERE r.status <> 'Cancelado' AND EXTRACT(YEAR FROM r.vencimento) = ?::int AND COALESCE(p.nome,'') ILIKE ? GROUP BY p.id, p.nome ORDER BY 1`, [ate.slice(0, 4), like(q)]) },
+  'estoque-saldo': { title: 'Saldo de itens por estoque',
+    cols: [['estoque','Estoque'],['item','Item'],['categoria','Categoria'],['disponivel','Disponível','number'],['transito','Saindo em trânsito','number'],['minimo','Mínimo','number'],['custo','Custo médio','money'],['valor','Valor em estoque','money'],['situacao','Situação']],
+    run: ({ q }) => query(`SELECT e.nome estoque, i.nome item, c.nome categoria, SUM(m.qtd_saldo) disponivel,
+        (SELECT COALESCE(SUM(t.quantidade),0) FROM transferencias_item t WHERE t.item_id = i.id AND t.origem_id = e.id AND t.status = 'Pendente') transito,
+        i.minimo, i.custo_medio custo, ${R2('SUM(m.qtd_saldo) * COALESCE(i.custo_medio,0)')} valor,
+        CASE WHEN SUM(m.qtd_saldo) <= 0 THEN 'Zerado' WHEN SUM(m.qtd_saldo) < COALESCE(i.minimo,0) THEN 'Abaixo do mínimo' ELSE 'Regular' END situacao
+      FROM movimentos_estoque m JOIN itens_estoque i ON i.id = m.item_id JOIN estoques e ON e.id = m.estoque_id LEFT JOIN categorias_item c ON c.id = i.categoria_id
+      WHERE i.nome ILIKE ? OR e.nome ILIKE ? GROUP BY e.id, e.nome, i.id, i.nome, c.nome, i.minimo, i.custo_medio ORDER BY 1, 2`, [like(q), like(q)]) },
+  'estoque-consumo': { title: 'Consumo de itens em OS', periodo: true,
+    cols: [['os','OS'],['item','Item'],['quantidade','Quantidade','number'],['custo','Custo médio','money'],['valor','Valor','money']],
+    run: ({ de, ate, q }) => query(`SELECT o.numero os, i.nome item, -SUM(m.qtd_saldo) quantidade, ${R2('AVG(COALESCE(m.custo_unitario,0))')} custo, ${R2('-SUM(m.qtd_saldo * COALESCE(m.custo_unitario,0))')} valor
+      FROM movimentos_estoque m JOIN itens_estoque i ON i.id = m.item_id LEFT JOIN ordens_servico o ON o.id = m.ordem_id
+      WHERE m.tipo IN ('Consumo OS','Estorno OS') AND ${PER('m.data')} AND (i.nome ILIKE ? OR COALESCE(o.numero,'') ILIKE ?) GROUP BY o.id, o.numero, i.id, i.nome ORDER BY o.id DESC`, [de, ate, like(q), like(q)]) },
+  'estoque-responsaveis': { title: 'Itens em mãos de responsáveis',
+    cols: [['pessoa','Responsável'],['item','Item'],['series','Séries entregues'],['quantidade','Em mãos','number'],['ultima','Última entrega','datetime']],
+    run: ({ q }) => query(`SELECT * FROM (SELECT p.nome pessoa, i.nome item, string_agg(DISTINCT CASE WHEN m.tipo = 'Entrega a responsável' THEN m.serie END, ', ') series,
+        SUM(CASE WHEN m.tipo = 'Entrega a responsável' THEN m.quantidade ELSE -m.quantidade END) quantidade, MAX(CASE WHEN m.tipo = 'Entrega a responsável' THEN m.data END) ultima
+      FROM movimentos_estoque m JOIN pessoas p ON p.id = m.responsavel_id JOIN itens_estoque i ON i.id = m.item_id
+      WHERE m.tipo IN ('Entrega a responsável','Devolução de responsável','Baixa por extravio') AND p.nome ILIKE ? GROUP BY p.id, p.nome, i.id, i.nome) x WHERE quantidade > 0 ORDER BY 1, 2`, [like(q)]) },
   'faturamento': { title: 'Relatório de faturamento', periodo: true,
     cols: [['mes','Mês'],['titulos','Títulos','number'],['faturado','Faturado','money'],['recebido','Recebido','money'],['aberto','Em aberto','money']],
     run: ({ de, ate }) => query(`SELECT to_char(vencimento,'MM/YYYY') mes, COUNT(*) titulos, SUM(valor) faturado,
@@ -162,7 +205,10 @@ const REPORTS = {
         SELECT r.data_pagamento data, b.nome banco, r.descricao, COALESCE(r.valor_pago,r.valor) entrada, 0::double precision saida FROM contas_receber r LEFT JOIN bancos b ON b.id = r.banco_id
           WHERE r.status='Pago' AND ${PER('r.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ?
         UNION ALL SELECT p.data_pagamento, b.nome, p.descricao, 0, COALESCE(p.valor_pago,p.valor) FROM contas_pagar p LEFT JOIN bancos b ON b.id = p.banco_id
-          WHERE p.status='Pago' AND ${PER('p.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ?) x ORDER BY data`, [de, ate, like(q), de, ate, like(q)]),
+          WHERE p.status='Pago' AND ${PER('p.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ?
+        UNION ALL SELECT t.data, b.nome, 'Transferência enviada ' || COALESCE(t.descricao,''), 0, t.valor FROM transferencias_banco t JOIN bancos b ON b.id = t.origem_id WHERE ${PER('t.data')} AND b.nome ILIKE ?
+        UNION ALL SELECT t.data, b.nome, 'Transferência recebida ' || COALESCE(t.descricao,''), t.valor, 0 FROM transferencias_banco t JOIN bancos b ON b.id = t.destino_id WHERE ${PER('t.data')} AND b.nome ILIKE ?
+        ) x ORDER BY data`, [de, ate, like(q), de, ate, like(q), de, ate, like(q), de, ate, like(q)]),
       x => x.entrada - x.saida) },
   'fluxo-caixa': { title: 'Fluxo de caixa', periodo: true,
     cols: [['data','Data','date'],['entradas_prev','Entradas previstas','money'],['saidas_prev','Saídas previstas','money'],['entradas','Entradas realizadas','money'],['saidas','Saídas realizadas','money'],['saldo','Saldo acumulado','money']],

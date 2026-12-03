@@ -11,42 +11,71 @@ function entity(key) {
   return e;
 }
 
+const OCULTO = new Set(['password', 'secret']); // nunca voltam ao navegador
 function selectSql(ent) {
   const cols = ['t.id', 't.created_at', 't.updated_at'], joins = [];
   ent.fields.forEach((f, i) => {
-    if (f.type === 'password') return;
+    if (OCULTO.has(f.type)) return;
     cols.push(`t."${f.name}"`);
-    if (f.type === 'ref') {
-      const r = E[f.ref], a = `j${i}`;
-      joins.push(`LEFT JOIN ${f.ref} ${a} ON ${a}.id = t."${f.name}"`);
+    if (f.type === 'ref' || f.type === 'file') {
+      const r = E[f.ref || 'arquivos'], a = `j${i}`;
+      joins.push(`LEFT JOIN ${r.key} ${a} ON ${a}.id = t."${f.name}"`);
       cols.push(`${a}."${r.title}"::text AS "${f.name}__label"`);
     }
   });
+  for (const c of ent.counts || [])
+    cols.push(`(SELECT ${c.soma ? `COALESCE(SUM(${c.soma}),0)` : 'COUNT(*)'} FROM ${c.from} x WHERE x.${c.fk} = t.id${c.where ? ` AND ${c.where}` : ''}) AS "${c.name}"`);
   return `SELECT ${cols.join(', ')} FROM ${ent.key} t ${joins.join(' ')}`;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, DT_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
+// Linhas de um campo lista: só as colunas previstas, sem linhas vazias, guardadas como JSON
+function coerceLista(f, v) {
+  let linhas = v;
+  if (typeof v === 'string') { try { linhas = JSON.parse(v); } catch { throw new HttpError(400, `${f.label}: formato inválido`); } }
+  if (!Array.isArray(linhas)) throw new HttpError(400, `${f.label}: formato inválido`);
+  const out = [];
+  for (const l of linhas) {
+    const r = {};
+    for (const [nome, rotulo, tipo] of f.cols) {
+      const x = l?.[nome];
+      if (tipo === 'bool') { if (x === true || x === 1 || x === '1') r[nome] = 1; continue; }
+      if (x === '' || x === null || x === undefined) continue;
+      if (tipo === 'number' || tipo === 'ref') {
+        const n = Number(String(x).replace(',', '.'));
+        if (!Number.isFinite(n)) throw new HttpError(400, `${f.label} → ${rotulo}: número inválido`);
+        r[nome] = n;
+      } else r[nome] = String(x).trim().slice(0, 300);
+    }
+    if (Object.keys(r).some(k => f.cols.find(c => c[0] === k)[2] !== 'bool')) out.push(r);
+  }
+  if (f.max && out.length > f.max) throw new HttpError(400, `${f.label}: no máximo ${f.max} linhas`);
+  return out.length ? JSON.stringify(out) : null;
+}
+
 // Normaliza e valida o corpo enviado pelo formulário
 function coerce(ent, body, isNew) {
   const out = {};
   for (const f of ent.fields) {
-    if (!(f.name in body)) { if (isNew && f.def !== undefined) out[f.name] = f.def; continue; }
+    if (f.fixo || !(f.name in body)) { if (isNew && f.def !== undefined) out[f.name] = f.def; continue; }
     let v = body[f.name];
     if (v === '' || v === undefined) v = null;
     if (v !== null) {
       switch (f.type) {
         case 'number': case 'money': v = Number(String(v).replace(',', '.')); if (!Number.isFinite(v)) throw new HttpError(400, `${f.label}: número inválido`); break;
-        case 'ref': v = parseInt(v, 10) || null; break;
+        case 'ref': case 'file': v = parseInt(v, 10) || null; break;
+        case 'lista': v = coerceLista(f, v); break;
+        case 'secret': v = require('./asaas').cifrar(String(v)); break;
         case 'bool': v = v === true || v === 1 || v === '1' || v === 'true' || v === 'on' ? 1 : 0; break;
         case 'date': v = String(v).slice(0, 10); if (!DATE_RE.test(v)) throw new HttpError(400, `${f.label}: data inválida`); break;
         case 'datetime': v = String(v).replace('T', ' '); if (v.length === 16) v += ':00'; if (!DT_RE.test(v)) throw new HttpError(400, `${f.label}: data/hora inválida`); break;
         case 'password': v = hashPassword(String(v)); break;
         case 'select': if (f.options && !f.options.includes(v)) throw new HttpError(400, `${f.label}: opção inválida`); break;
-        default: v = String(v).trim();
+        default: v = String(v).trim(); if (f.padrao && !new RegExp(f.padrao).test(v)) throw new HttpError(400, `${f.label}: formato inválido`);
       }
     }
-    if (f.type === 'password' && v === null) continue; // senha vazia não altera
+    if (OCULTO.has(f.type) && v === null) continue; // senha vazia não altera
     out[f.name] = v;
   }
   for (const f of ent.fields) if (f.req && (isNew || f.name in out) && (out[f.name] === null || out[f.name] === undefined))
@@ -81,13 +110,14 @@ async function log(user, acao, entidade, id, detalhes) {
 // Campos de referência só podem apontar para registros da própria conta (a consulta já é filtrada pela conta)
 async function checarRefs(ent, data) {
   for (const f of ent.fields) {
-    if (f.type !== 'ref' || data[f.name] == null) continue;
-    if (!await one(`SELECT 1 x FROM ${f.ref} WHERE id = ?`, [data[f.name]])) throw new HttpError(400, `${f.label}: registro não encontrado`);
+    if (!['ref', 'file'].includes(f.type) || data[f.name] == null) continue;
+    if (!await one(`SELECT 1 x FROM ${f.ref || 'arquivos'} WHERE id = ?`, [data[f.name]])) throw new HttpError(400, `${f.label}: registro não encontrado`);
   }
 }
 
 // Regras de cadastro: login único em todo o sistema e limites do plano contratado
 async function checarCadastro(req, ent, data, id = null) {
+  await antesSalvar[ent.key]?.call(req, data, id);
   if (ent.key === 'usuarios' && data.login !== undefined) {
     data.login = String(data.login || '').trim();
     if (await oneSistema('SELECT 1 x FROM usuarios WHERE lower(login) = lower(?) AND id <> ?', [data.login, id || 0]))
@@ -104,6 +134,9 @@ async function traccarSafe(what, fn) {
   if (!traccar.enabled()) return;
   try { await fn(); } catch (e) { console.error(`[traccar ${what}]`, e.message); }
 }
+
+// Regras executadas antes de gravar (podem completar os dados ou recusar) e antes de excluir — preenchidas em regras.js
+const antesSalvar = {}, antesExcluir = {};
 
 // Regras de negócio executadas após gravar (this = req)
 const hooks = {
@@ -129,7 +162,7 @@ const hooks = {
     if (!isNew) return;
     if (!row.data) await update('transferencias', row.id, { data: today() });
     if (!row.origem_id) await update('transferencias', row.id, { origem_id: (await raw('equipamentos', row.equipamento_id))?.estoque_id ?? null });
-    await update('equipamentos', row.equipamento_id, { estoque_id: row.destino_id, status: 'Em estoque' });
+    // O equipamento só muda de estoque quando a transferência é aceita (ver regras.js)
   },
   async comandos(row, isNew) {
     if (!isNew) return;
@@ -165,7 +198,7 @@ const ym = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}
 const actions = {
   eventos: { async tratar(row, body) { await update('eventos', row.id, { tratado: 1, tratativa: body.input || 'Tratado' }); return 'Evento tratado.'; } },
   contas_receber: {
-    async baixar(row) { if (row.status === 'Pago') return 'Conta já está paga.'; await update('contas_receber', row.id, { status: 'Pago', data_pagamento: today(), valor_pago: row.valor }); return 'Baixa registrada.'; },
+    async baixar(row) { if (row.status === 'Pago') return 'Conta já está paga.'; await update('contas_receber', row.id, { status: 'Pago', data_pagamento: today(), valor_pago: row.valor }); await hooks.contas_receber.call(this, await raw('contas_receber', row.id), false); return 'Baixa registrada.'; },
     async cobranca(row) {
       const id = await insert('cobrancas', { descricao: row.descricao, pessoa_id: row.pessoa_id, conta_receber_id: row.id, valor: row.valor, vencimento: row.vencimento, forma: 'Boleto', status: 'Pendente' });
       return `Cobrança #${id} gerada. Integre um gateway (boleto/Pix) para emitir o documento.`;
@@ -220,6 +253,27 @@ const actions = {
   },
 };
 
+async function criar(req, ent, body) {
+  if (ent.readonly || ent.semCriar) throw new HttpError(403, 'Este módulo não aceita inclusão manual');
+  const data = coerce(ent, body, true);
+  await checarRefs(ent, data);
+  await checarCadastro(req, ent, data);
+  const id = await insert(ent.key, data);
+  await hooks[ent.key]?.call(req, await raw(ent.key, id), true);
+  await log(req.user, 'Inclusão', ent.plural, id, data[ent.title]);
+  return id;
+}
+async function excluir(req, ent, id) {
+  if (ent.readonly || ent.semExcluir) throw new HttpError(403, 'Estes registros não podem ser excluídos');
+  if (ent.key === 'usuarios' && id === req.user.id) throw new HttpError(400, 'Você não pode excluir o próprio usuário');
+  const before = await raw(ent.key, id);
+  if (!before) throw new HttpError(404, 'Registro não encontrado');
+  await antesExcluir[ent.key]?.call(req, before);
+  await query(`DELETE FROM ${ent.key} WHERE id = ? AND conta_id = ?`, [id, before.conta_id]);
+  if (ent.key === 'usuarios') await query('DELETE FROM sessoes WHERE usuario_id = ?', [id]);
+  await log(req.user, 'Exclusão', ent.plural, id, before[ent.title]);
+}
+
 function makeCrud() {
   const r = express.Router();
   const getRow = (ent, id) => one(`${selectSql(ent)} WHERE t.id = ?`, [id]);
@@ -234,9 +288,9 @@ function makeCrud() {
     if (q) { where.push('(' + ent.search.map(c => `t."${c}"::text ILIKE ?`).join(' OR ') + ')'); ent.search.forEach(() => params.push(`%${q}%`)); }
     for (const f of ent.fields) {
       const v = req.query[f.name];
-      if (v === undefined || v === '' || f.type === 'password' || typeof v !== 'string') continue;
+      if (v === undefined || v === '' || OCULTO.has(f.type) || typeof v !== 'string') continue;
       if (f.type === 'bool') { where.push(`COALESCE(t."${f.name}",0) = ?`); params.push(['1', 'true'].includes(v) ? 1 : 0); }
-      else if (['ref', 'number', 'money'].includes(f.type)) { if (!Number.isFinite(Number(v))) continue; where.push(`t."${f.name}" = ?`); params.push(Number(v)); }
+      else if (['ref', 'number', 'money', 'file'].includes(f.type)) { if (!Number.isFinite(Number(v))) continue; where.push(`t."${f.name}" = ?`); params.push(Number(v)); }
       else { where.push(`t."${f.name}"::text = ?`); params.push(v); }
     }
     if (ent.dateField && DATE_RE.test(req.query.de || '')) { where.push(`t."${ent.dateField}"::date >= ?`); params.push(req.query.de); }
@@ -260,19 +314,14 @@ function makeCrud() {
 
   r.post('/e/:ent', async (req, res) => {
     const ent = entity(req.params.ent);
-    if (ent.readonly) throw new HttpError(403, 'Módulo somente leitura');
-    const data = coerce(ent, req.body || {}, true);
-    await checarRefs(ent, data);
-    await checarCadastro(req, ent, data);
-    const id = await insert(ent.key, data);
-    await hooks[ent.key]?.call(req, await raw(ent.key, id), true);
-    await log(req.user, 'Inclusão', ent.plural, id, data[ent.title]);
-    res.status(201).json(await getRow(ent, id));
+    const id = await criar(req, ent, req.body || {});
+    // extra: avisos da regra de negócio (ex.: senha provisória do portal, parcelas geradas)
+    res.status(201).json({ ...await getRow(ent, id), ...(req.extra ? { _extra: req.extra } : {}) });
   });
 
   r.put('/e/:ent/:id', async (req, res) => {
     const ent = entity(req.params.ent);
-    if (ent.readonly) throw new HttpError(403, 'Módulo somente leitura');
+    if (ent.readonly || ent.semEditar) throw new HttpError(403, 'Estes registros não podem ser alterados');
     const id = idParam(req.params.id);
     if (!await raw(ent.key, id)) throw new HttpError(404, 'Registro não encontrado');
     const data = coerce(ent, req.body || {}, false);
@@ -282,24 +331,49 @@ function makeCrud() {
     const after = await raw(ent.key, id);
     await hooks[ent.key]?.call(req, after, false);
     await log(req.user, 'Alteração', ent.plural, id, after[ent.title]);
-    res.json(await getRow(ent, id));
+    res.json({ ...await getRow(ent, id), ...(req.extra ? { _extra: req.extra } : {}) });
   });
 
   r.delete('/e/:ent/:id', async (req, res) => {
     const ent = entity(req.params.ent);
-    if (ent.readonly) throw new HttpError(403, 'Módulo somente leitura');
-    const id = idParam(req.params.id);
-    if (ent.key === 'usuarios' && id === req.user.id) throw new HttpError(400, 'Você não pode excluir o próprio usuário');
-    const before = await raw(ent.key, id);
-    if (!before) throw new HttpError(404, 'Registro não encontrado');
-    await query(`DELETE FROM ${ent.key} WHERE id = ? AND conta_id = ?`, [id, before.conta_id]);
-    if (ent.key === 'usuarios') await query('DELETE FROM sessoes WHERE usuario_id = ?', [id]);
-    await log(req.user, 'Exclusão', ent.plural, id, before[ent.title]);
+    await excluir(req, ent, idParam(req.params.id));
     res.json({ ok: true });
+  });
+
+  // Exclusão e ações em lote: cada registro passa pelas mesmas regras do individual
+  const ids = req => {
+    const l = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger))];
+    if (!l.length) throw new HttpError(400, 'Selecione ao menos um registro');
+    if (l.length > 100) throw new HttpError(400, 'Selecione no máximo 100 registros por vez');
+    return l;
+  };
+  const emLote = async (lista, fn) => {
+    let feitos = 0; const erros = [];
+    for (const id of lista) {
+      try { await fn(id); feitos++; } catch (e) { if (!e.status) console.error('[lote]', e); erros.push(`#${id}: ${e.status ? e.message : 'erro interno'}`); }
+    }
+    return { feitos, erros };
+  };
+  r.post('/lote/:ent/excluir', async (req, res) => {
+    const ent = entity(req.params.ent);
+    res.json(await emLote(ids(req), id => excluir(req, ent, id)));
+  });
+  r.post('/lote/:ent/acao/:action', async (req, res) => {
+    const ent = entity(req.params.ent);
+    if (!ent.actions?.some(a => a.key === req.params.action && a.lote)) throw new HttpError(404, 'Ação não encontrada');
+    res.json(await emLote(ids(req), async id => {
+      const row = await raw(ent.key, id);
+      if (!row) throw new HttpError(404, 'Registro não encontrado');
+      await actions[ent.key][req.params.action].call(req, row, req.body || {});
+      await log(req.user, `Ação: ${req.params.action}`, ent.plural, id, row[ent.title]);
+    }));
   });
 
   r.get('/options/:ent', async (req, res) => {
     const ent = entity(req.params.ent);
+    // Pessoas de um tipo só (ex.: brokers no cadastro de chip), pelo comportamento da categoria
+    if (ent.key === 'pessoas' && req.query.comportamento)
+      return res.json(await query(`SELECT p.id, p.nome AS label FROM pessoas p JOIN categorias_pessoa c ON c.id = p.categoria_id WHERE c.comportamento = ? ORDER BY p.nome LIMIT 5000`, [String(req.query.comportamento)]));
     res.json(await query(`SELECT id, "${ent.title}"::text AS label FROM ${ent.key} ORDER BY "${ent.title}" LIMIT 5000`));
   });
 
@@ -317,4 +391,4 @@ function makeCrud() {
   return r;
 }
 
-module.exports = { makeCrud, HttpError, hooks, checarCadastro, traccarSafe, selectSql, insert, update, log };
+module.exports = { makeCrud, HttpError, entity, raw, coerce, checarRefs, criar, actions, antesSalvar, antesExcluir, hooks, checarCadastro, traccarSafe, selectSql, insert, update, log };

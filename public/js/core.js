@@ -44,10 +44,10 @@ function ago(v) {
 }
 
 const STATUS_CLASS = [
-  ['success', ['Ativo','Pago','Paga','Finalizado','Confirmado','Concluída','Emitida','Aprovado','Resolvido','Instalado','Online','Enviada','Recuperado','Convertida','Realizada','Faturado','Sem restrições','Regular','Em dia','Promotor','Concluído','Fechado']],
+  ['success', ['Ativo','Pago','Paga','Finalizado','Confirmado','Concluída','Emitida','Aprovado','Resolvido','Instalado','Online','Enviada','Recuperado','Convertida','Realizada','Faturado','Aceita','Assinado','Sem restrições','Regular','Em dia','Promotor','Concluído','Fechado']],
   ['info', ['Aberto','Aberta','Pendente','Novo','Nova','Agendada','Em estoque','Rascunho','Baixa','Média']],
-  ['warning', ['Em andamento','Tarefa iniciada','Serviço iniciado','Enviado','Em análise','Aguardando cliente','Em contato','Prestador acionado','Em atendimento','Suspenso','Em manutenção','Alta','Próximo','Neutro','Pausado','Revisão']],
-  ['danger', ['Cancelado','Cancelada','Inativo','Falhou','Vencida','Vencido','Rescindido','Não realizado','Reprovado','Extraviado','Offline','Urgente','Perdida','Com restrições','Excedeu 10h','Detrator','Retirado','Indenizado']],
+  ['warning', ['Em andamento','Tarefa iniciada','Serviço iniciado','Enviado','Em análise','Aguardando cliente','Em contato','Prestador acionado','Em atendimento','Suspenso','Teste','Abaixo do mínimo','Em manutenção','Alta','Próximo','Neutro','Pausado','Revisão']],
+  ['danger', ['Cancelado','Cancelada','Inativo','Inadimplente','Recusada','Zerado','Falhou','Vencida','Vencido','Rescindido','Não realizado','Reprovado','Extraviado','Offline','Urgente','Perdida','Com restrições','Excedeu 10h','Detrator','Retirado','Indenizado']],
 ];
 function statusLabel(v) {
   if (v == null || v === '') return '';
@@ -101,10 +101,11 @@ function promptDialog(title, label) {
 // Cache de opções para campos de referência
 const optCache = {};
 async function options(entity, fresh = false) {
-  if (!optCache[entity] || fresh) optCache[entity] = api('/options/' + entity);
+  // entity pode levar um filtro, ex.: pessoas?comportamento=Broker
+  if (!optCache[entity] || fresh) { optCache[entity] = api('/options/' + entity); optCache[entity].catch(() => delete optCache[entity]); }
   return optCache[entity];
 }
-const invalidateOptions = entity => { delete optCache[entity]; };
+const invalidateOptions = entity => { for (const k of Object.keys(optCache)) if (k === entity || k.startsWith(entity + '?') || (entity === 'pessoas' && ['consultores', 'tecnicos', 'prestadores'].includes(k))) delete optCache[k]; };
 
 // Multi-seleção com checkboxes
 function multiSelect(el, { label, items, selected = [], onChange, extraLink }) {

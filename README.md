@@ -14,6 +14,7 @@ usa grátis por alguns dias e depois paga a assinatura com Pix. Cada empresa só
 | Planos e pagamento Pix | `/planos.html` |
 | Termo de Uso | `/termos.html` |
 | Sistema (login) | `/app.html` |
+| Portal do cliente da empresa | `/cliente.html` |
 
 ## Publicar na Vercel + Neon
 
@@ -192,7 +193,21 @@ Content-Type: application/json
   - o contrato gera as mensalidades;
   - na conta a receber é possível dar baixa, gerar cobrança e criar a nota fiscal;
   - toda alteração fica registrada no log de auditoria.
-- **42 relatórios**, agenda de OS, estoque por técnico, comandos em massa e para equipamentos offline, câmeras, novidades e minha conta.
+- **49 relatórios**, agenda de OS, estoque por técnico, comandos em massa e para equipamentos offline, câmeras, novidades e minha conta.
+
+### Pessoas, pedidos e estoque
+
+- **Cadastro de pessoa por categoria**: as abas e os campos mudam conforme o *Comportamento do cadastro* da categoria (Pessoas → Categoria), e não pelo nome dela.
+  As 14 categorias padrão são criadas na primeira vez que a conta abre o cadastro.
+- **Ficha da pessoa** (clique na linha da lista): menu lateral com dados cadastrais, veículos, usuários, pedidos, linha do tempo, motoristas, cartão de crédito
+  (só os 4 últimos dígitos), arquivos (até 3 MB, no banco), financeiro e ordens de serviço. Cada item permite criar, editar e excluir, já ligado à pessoa.
+  Pessoa com veículos, contas, pedidos, contratos ou OS não pode ser excluída: use o status Inativo.
+- **Portal do cliente** (`/cliente.html`): veículos no mapa e faturas, só leitura. O login fica em `acessos_cliente`, separado dos usuários do sistema.
+  A senha provisória é aleatória, aparece uma vez e é trocada no primeiro acesso.
+- **Pedidos**: geram as parcelas em Contas a receber (a soma dos itens é o valor de cada parcela) e o contrato a partir de modelos com `{{VARIAVEL}}`.
+- **Estoques**: itens com custo médio, movimentos e transferências. A transferência de equipamento entre estoques também só vale depois do aceite.
+- **Listas**: filtros, escolha de colunas, copiar, CSV, impressão, ações em lote e cadastro em lote por planilha CSV.
+- **Inadimplência**: a tela de Cobrança e o relatório de veículos a bloquear; o bloqueio é sempre confirmado por uma pessoa.
 
 ## Estrutura
 
@@ -213,17 +228,19 @@ src/plataforma.js    Configurações e Termo de Uso salvos no painel
 src/site.js          Textos, cores e imagens do site público
 src/schema.js        Esquema único das entidades → tabelas, API e formulários
 src/crud.js          API REST genérica, regras de negócio e ações
+src/regras.js        Regras por entidade (pessoa, pedido, estoque, arquivos, importação, cobrança)
+src/portal.js        API do portal do cliente (/api/cliente/*)
 src/dashboard.js     Dashboards, header e monitoramento
 src/reports.js       Relatórios
 src/integration.js   API para os rastreadores e eventos do Traccar
 src/traccar.js       Cliente do Traccar: posições, comandos e dispositivos
-public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel): app.html (sistema) e site público
+public/              Front-end (HTML/CSS/JS puro, servido pela CDN da Vercel): app.html (sistema), cliente.html (portal) e site público
 ```
 
 Para incluir um campo ou módulo, edite `src/schema.js`. A coluna é criada sozinha no próximo acesso.
 
 ## Pendências para produção
 
-- Aplicar as permissões por grupo (hoje o cadastro existe, mas todos os usuários veem tudo).
-- Integrar os gateways de verdade: boleto/Pix, NFS-e da prefeitura, Serasa, SMS, WhatsApp e push. Hoje eles só ficam registrados no sistema.
+- Aplicar as permissões e os horários por grupo (hoje os cadastros existem, mas todos os usuários veem tudo).
+- Integrar os gateways de verdade: boleto/Pix, NFS-e da prefeitura, Serasa, SMS, WhatsApp, e-mail e push, tokenização de cartão e assinatura digital. Hoje eles só ficam registrados no sistema.
 - Preencher os campos entre colchetes do Termo de Uso e revisar os preços dos planos (Painel do Gestor).

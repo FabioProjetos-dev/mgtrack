@@ -1,7 +1,7 @@
 // Camada de banco: PostgreSQL (Neon / Supabase via DATABASE_URL) ou PGlite local (desenvolvimento).
 const crypto = require('crypto');
 const path = require('path');
-const { E } = require('./schema');
+const { E, CATEGORIAS_PADRAO } = require('./schema');
 
 const TZ = 'America/Sao_Paulo';
 // Expressões SQL de "agora" no fuso de Brasília (o servidor da Vercel roda em UTC)
@@ -66,8 +66,8 @@ const contaAtual = () => contexto.getStore()?.conta ?? null;
 const comConta = (conta, fn) => contexto.run({ conta }, fn);
 const comoSistema = fn => contexto.run({ conta: null }, fn);
 
-// Tabelas com dados de cada conta: todas as entidades do esquema + viagens
-const TENANT = new Set([...Object.keys(E), 'viagens']);
+// Tabelas com dados de cada conta: todas as entidades do esquema + viagens + conteúdo dos arquivos
+const TENANT = new Set([...Object.keys(E), 'viagens', 'arquivos_dados']);
 const TENANT_RE = new RegExp(`\\b(${[...TENANT].join('|')})\\b`, 'g');
 let schemaName = 'public';
 
@@ -98,10 +98,12 @@ const one = async (sql, params) => (await query(sql, params))[0];
 const oneSistema = async (sql, params) => (await querySistema(sql, params))[0];
 
 // ── Migração automática a partir do esquema
-const sqlType = t => ({ number: 'DOUBLE PRECISION', money: 'DOUBLE PRECISION', bool: 'INTEGER', ref: 'INTEGER', date: 'DATE', datetime: 'TIMESTAMP(0)' }[t] || 'TEXT');
+const sqlType = t => ({ number: 'DOUBLE PRECISION', money: 'DOUBLE PRECISION', bool: 'INTEGER', ref: 'INTEGER', file: 'INTEGER', date: 'DATE', datetime: 'TIMESTAMP(0)' }[t] || 'TEXT');
 // Tabelas de sistema (sem conta_id), criadas antes das tabelas de dados
 const SYSTEM_TABLES = {
   sessoes: 'token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira TIMESTAMP(0) NOT NULL',
+  // Sessões do portal do cliente (separadas das sessões do sistema)
+  sessoes_cliente: 'token TEXT PRIMARY KEY, acesso_id INTEGER NOT NULL, expira TIMESTAMP(0) NOT NULL',
   // Cada empresa que usa o sistema. interna = 1: conta do dono do MG-TRACK (nunca vence nem paga)
   contas: `id SERIAL PRIMARY KEY, nome TEXT NOT NULL, documento TEXT, responsavel TEXT, email TEXT, telefone TEXT, cidade TEXT,
     plano_id INTEGER, plano_nome TEXT, valor_mensal DOUBLE PRECISION, vencimento DATE, em_teste INTEGER NOT NULL DEFAULT 0,
@@ -193,9 +195,12 @@ async function migrate() {
       await querySistema(`CREATE INDEX IF NOT EXISTS ix_${table}_conta ON ${table}(conta_id)`);
       for (const f of ent.fields) if (f.type === 'ref') await querySistema(`CREATE INDEX IF NOT EXISTS ix_${table}_${f.name} ON ${table}("${f.name}")`);
     } else {
-      for (const f of ent.fields) if (!have[table].has(f.name)) await querySistema(`ALTER TABLE ${table} ADD COLUMN "${f.name}" ${sqlType(f.type)}`);
+      const novos = ent.fields.filter(f => !have[table].has(f.name));
+      if (novos.length) await querySistema(`ALTER TABLE ${table} ${novos.map(f => `ADD COLUMN IF NOT EXISTS "${f.name}" ${sqlType(f.type)}`).join(', ')}`);
+      for (const f of novos) if (f.type === 'ref') await querySistema(`CREATE INDEX IF NOT EXISTS ix_${table}_${f.name} ON ${table}("${f.name}")`);
     }
   }
+  if (!have.arquivos_dados) await querySistema('CREATE TABLE IF NOT EXISTS arquivos_dados (arquivo_id INTEGER PRIMARY KEY, conta_id INTEGER NOT NULL, dados BYTEA NOT NULL)');
   if (!have.viagens) await querySistema(`CREATE TABLE IF NOT EXISTS viagens (${VIAGENS})`);
   if (!have.equipamentos) await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_equipamentos_imei ON equipamentos(imei)');
   // O login é único em todo o sistema (o login identifica a conta da empresa)
@@ -247,7 +252,15 @@ async function prepararConta(contaId) {
   const grupo = await oneSistema(`INSERT INTO grupos_permissao (conta_id, nome, descricao, permissoes) VALUES (?, 'Administradores', 'Acesso total', 'Todos') RETURNING id`, [contaId]);
   for (const [nome, cor] of [['Buscar equipamento', '#8E44AD'], ['Instalação com bloqueio', '#3598DC'], ['Instalação simples', '#36C6D3'], ['Manutenção', '#F1C40F'], ['Retirada', '#E7505A']])
     await querySistema('INSERT INTO categorias_os (conta_id, nome, cor) VALUES (?, ?, ?)', [contaId, nome, cor]);
+  await semearCategorias(contaId);
   return grupo.id;
+}
+// Categorias de pessoa do sistema de referência: cria as que faltam e define o comportamento das que já existem com o mesmo nome
+async function semearCategorias(contaId) {
+  for (const [nome, comp] of CATEGORIAS_PADRAO) {
+    const r = await querySistema('UPDATE categorias_pessoa SET comportamento = COALESCE(comportamento, ?) WHERE conta_id = ? AND upper(trim(nome)) = ? RETURNING id', [comp, contaId, nome]);
+    if (!r.length) await querySistema('INSERT INTO categorias_pessoa (conta_id, nome, comportamento) VALUES (?, ?, ?)', [contaId, nome, comp]);
+  }
 }
 
 // Dados iniciais mínimos: somente o administrador (o banco começa zerado).
@@ -278,7 +291,7 @@ let readyP = null;
 const ready = () => (readyP ||= comoSistema(() => migrate().then(bootstrap)).catch(e => { readyP = null; throw e; }));
 
 async function reset() {
-  const tables = [...Object.keys(E), 'viagens', ...Object.keys(SYSTEM_TABLES)];
+  const tables = [...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(SYSTEM_TABLES)];
   await query(`DROP TABLE IF EXISTS ${tables.join(', ')} CASCADE`);
   readyP = null;
   await ready();
@@ -313,5 +326,5 @@ function nowDate() { const s = now(); return new Date(+s.slice(0, 4), +s.slice(5
 function fmtDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function fmtDateTime(d) { return `${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 
-module.exports = { query, one, querySistema, oneSistema, contexto, contaAtual, comConta, comoSistema, prepararConta, contaDono, TENANT,
+module.exports = { query, one, querySistema, oneSistema, contexto, contaAtual, comConta, comoSistema, prepararConta, semearCategorias, contaDono, TENANT,
   ready, reset, getDriver, hashPassword, checkPassword, now, toBrt, today, nowDate, fmtDate, fmtDateTime, NOW, TODAY, TZ };

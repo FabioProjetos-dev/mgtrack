@@ -8,6 +8,9 @@ const CONN = `CASE WHEN v.ultima_conexao IS NULL THEN 'off36p'
   WHEN ${HORAS} <= 0.5 THEN 'online' WHEN ${HORAS} <= 24 THEN 'off24' WHEN ${HORAS} <= 36 THEN 'off36' ELSE 'off36p' END`;
 const HORAS_POS = `(EXTRACT(EPOCH FROM (${NOW} - v.ultima_posicao)) / 3600.0)`;
 
+// Pessoas que são clientes (fornecedores, equipe e vendedores também ficam em pessoas, mas não entram nos números de clientes)
+const CLIENTE = "NOT EXISTS (SELECT 1 FROM categorias_pessoa cp WHERE cp.id = p.categoria_id AND cp.comportamento NOT IN ('Cliente','Plataforma'))";
+
 function lastMonths(n) {
   const end = nowDate(), out = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -73,8 +76,8 @@ function makeDashboard() {
     const porMes = cond => query(`SELECT to_char(${cond.campo},'YYYY-MM') m, COUNT(*) n FROM contratos
       WHERE ${cond.campo} >= ?::date AND ${cond.campo} <= ${TODAY} ${cond.extra} GROUP BY 1`, [months[0] + '-01']);
     const [modalidades, inad, estoque, rastreadores, alertas, totalAlertas, instalacoes, clientes, mrr, ativ, canc] = await Promise.all([
-      query("SELECT COALESCE(NULLIF(modalidade,''),'Não informada') nome, COUNT(*) n FROM pessoas WHERE status = 'Ativo' GROUP BY 1 ORDER BY 2 DESC"),
-      one(`SELECT COUNT(DISTINCT p.id) n FROM contas_receber r JOIN pessoas p ON p.id = r.pessoa_id WHERE p.status = 'Ativo' AND ${VENCIDA}`),
+      query(`SELECT COALESCE(NULLIF(p.modalidade,''),'Não informada') nome, COUNT(*) n FROM pessoas p WHERE p.status IN ('Ativo','Inadimplente') AND ${CLIENTE} GROUP BY 1 ORDER BY 2 DESC`),
+      one(`SELECT COUNT(DISTINCT p.id) n FROM contas_receber r JOIN pessoas p ON p.id = r.pessoa_id WHERE p.status IN ('Ativo','Inadimplente') AND ${VENCIDA}`),
       query("SELECT COALESCE(NULLIF(TRIM(modelo),''),'Sem modelo') nome, COUNT(*) n FROM equipamentos WHERE status = 'Em estoque' GROUP BY 1 ORDER BY 2 DESC, 1"),
       query(`SELECT v.id, v.placa, v.velocidade, v.ignicao, v.bloqueado, v.lat, v.lng, v.ultima_conexao, v.ultima_posicao, ${CONN} conexao,
           p.nome cliente, p.cidade, q.imei, q.modelo, o.nome operadora
@@ -94,7 +97,7 @@ function makeDashboard() {
         LEFT JOIN (SELECT v.pessoa_id, COUNT(*) total, COUNT(*) FILTER (WHERE ${CONN} = 'online') "online" FROM veiculos v WHERE v.status = 'Ativo' GROUP BY 1) f ON f.pessoa_id = p.id
         LEFT JOIN (SELECT pessoa_id, SUM(valor_mensal) valor FROM contratos WHERE status = 'Ativo' GROUP BY 1) k ON k.pessoa_id = p.id
         LEFT JOIN (SELECT r.pessoa_id, MIN(r.vencimento) desde FROM contas_receber r WHERE ${VENCIDA} GROUP BY 1) d ON d.pessoa_id = p.id
-        WHERE p.status = 'Ativo' ORDER BY 6 DESC, 4 DESC, p.nome LIMIT 15`),
+        WHERE p.status IN ('Ativo','Inadimplente') AND ${CLIENTE} ORDER BY 6 DESC, 4 DESC, p.nome LIMIT 15`),
       one("SELECT COALESCE(SUM(valor_mensal),0) s FROM contratos WHERE status = 'Ativo'"),
       porMes({ campo: 'data_inicio', extra: '' }),
       porMes({ campo: 'data_fim', extra: "AND status IN ('Rescindido','Encerrado')" }),

@@ -3,9 +3,11 @@
 const MENU = [
   { t: 'Dashboard de Gestão', i: '📊', r: '/dashboard-gestao/', p: 'dashGestao' },
   { t: 'Dashboard Financeiro', i: '💰', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
+  { t: 'Dashboard Consultor', i: '🤝', r: '/seller/', p: 'dashConsultor' },
   { t: 'Pessoas', i: '🏢', c: [
     { t: 'Pessoas', r: '/pessoa/', e: 'pessoas' },
     { t: 'Usuários', r: '/usuario/list/', e: 'usuarios' },
+    { t: 'Usuários de clientes (portal)', r: '/usuario/clientes/', e: 'acessos_cliente' },
     { t: 'Motoristas', r: '/pessoa/motorista/', e: 'motoristas' },
     { t: 'Categoria', r: '/pessoa/grupo/', e: 'categorias_pessoa' },
     { t: 'Indicações', r: '/pessoa/indicacao/', e: 'indicacoes' },
@@ -30,7 +32,7 @@ const MENU = [
     { t: 'Comandos de Eventos', r: '/equipamento/comando_eventos/', e: 'comandos_evento' },
     { t: 'Envio de Comandos em Massa', r: '/equipamento/envio_comando/', p: 'comandosMassa' },
     { t: 'Comandos Pendentes', r: '/equipamento/comandos_pendentes/', e: 'comandos', f: { status: 'Pendente' }, refresh: 15000 },
-    { t: 'Notificações de Eventos', r: '/equipamento/notificacao_eventos/', e: 'eventos' },
+    { t: 'Notificações de Eventos', r: '/equipamento/notificacao_eventos/', e: 'notificacoes_evento' },
     { t: 'Gerenciar Entradas e Saídas', r: '/veiculo/ios-list/', e: 'ios' },
   ] },
   { t: 'Equipamentos', i: '📡', c: [
@@ -40,6 +42,17 @@ const MENU = [
     { t: 'Comandos para equipamento offline', r: '/equipamento/comando-equipamento-offline/', p: 'comandosOffline' },
     { t: 'Comandos Personalizados', r: '/new/equipamentos/comandos-personalizados', e: 'comandos_personalizados' },
     { t: 'Transferência de Equipamentos', r: '/equipamento/relatorio-transferencia-list/', e: 'transferencias' },
+  ] },
+  { t: 'Estoques', i: '🗃️', isNew: true, c: [
+    { t: 'Estoques', r: '/new/estoques', e: 'estoques' },
+    { t: 'Itens', r: '/new/estoques/itens', e: 'itens_estoque' },
+    { t: 'Categorias', r: '/new/estoques/categorias', e: 'categorias_item' },
+    { t: 'Unidades de medida', r: '/new/estoques/unidades', e: 'unidades_medida' },
+    { t: 'Saldo', r: '/new/estoques/saldo', rep: 'estoque-saldo' },
+    { t: 'Movimentações', r: '/new/estoques/movimentos', e: 'movimentos_estoque' },
+    { t: 'Transferências', r: '/new/estoques/transferencias', e: 'transferencias_item' },
+    { t: 'Responsáveis', r: '/new/estoques/responsaveis', rep: 'estoque-responsaveis' },
+    { t: 'Consumo em OS', r: '/new/estoques/relatorios', rep: 'estoque-consumo' },
   ] },
   { t: 'Chips', i: '📶', c: [
     { t: 'Chip', r: '/chip/', e: 'chips' },
@@ -52,30 +65,37 @@ const MENU = [
     { t: 'Grupo de contas', r: '/financeiro/grupo-contas/', e: 'grupos_contas' },
     { t: 'Relatório de vendas', r: '/financeiro/grupo-contas/list-vendas/', rep: 'vendas' },
     { t: 'Banco', r: '/financeiro/banco/', e: 'bancos' },
+    { t: 'Transferir saldo', r: '/financeiro/banco/transferencias/', e: 'transferencias_banco' },
+    { t: 'Saldo dos bancos', r: '/financeiro/banco/saldos/', rep: 'saldo-bancos' },
     { t: 'Centro de custos', r: '/financeiro/centro-custos/', e: 'centros_custo' },
     { t: 'Categoria', r: '/financeiro/categoria/', e: 'categorias_financeiras' },
+    { t: 'Subcategorias', r: '/financeiro/subcategoria/', e: 'subcategorias' },
     { t: 'Resumo', r: '/financeiro/resumo/', rep: 'resumo' },
     { t: 'Extrato', r: '/relatorio/banco-extrato/', rep: 'extrato' },
     { t: 'Fluxo de Caixa', r: '/financeiro/fluxo-caixa/', rep: 'fluxo-caixa' },
     { t: 'Clientes sem financeiro', r: '/relatorio/rel-clientes-sem-financeiro/', rep: 'clientes-sem-financeiro' },
     { t: 'Veículos Sem Financeiro', r: '/financeiro/veiculos-sem-financeiro/', rep: 'veiculos-sem-financeiro' },
     { t: 'Relatório Inadimplentes', r: '/financeiro/rel-inadimplentes', rep: 'inadimplentes' },
+    { t: 'Veículos a bloquear', r: '/financeiro/veiculos-a-bloquear/', rep: 'bloquear-inadimplentes' },
     { t: 'Relatório faturamento', r: '/financeiro/rel-faturamento', rep: 'faturamento' },
   ] },
   { t: 'Cobranças', i: '💵', c: [
-    { t: 'Cobrança', r: '/financeiro/cobranca/', e: 'cobrancas' },
+    { t: 'Cobrança', r: '/financeiro/cobranca/', p: 'cobranca' },
+    { t: 'Boletos e Pix', r: '/financeiro/cobranca/documentos/', e: 'cobrancas' },
     { t: 'Comissionamento', r: '/new/collections/commission', e: 'comissoes' },
   ] },
   { t: 'Contratos', i: '📝', c: [
     { t: 'Serviços', r: '/contrato/servico/', e: 'servicos' },
     { t: 'Contrato', r: '/contrato/', e: 'contratos' },
+    { t: 'Modelos de contrato', r: '/contrato/modelos/', e: 'modelos_contrato' },
     { t: 'Termo de rescisão', r: '/contrato/termo_rescisao/', e: 'termos', f: { tipo: 'Rescisão' } },
     { t: 'Termo de comodato', r: '/contrato/termo_comodato/', e: 'termos', f: { tipo: 'Comodato' } },
     { t: 'Termo de Uso', r: '/contrato/termo_de_uso/', e: 'termos', f: { tipo: 'Uso' } },
     { t: 'Pedido', r: '/contrato/pedido/', e: 'pedidos' },
     { t: 'Próximos a vencer', r: '/contrato/proximos_vencer/', rep: 'proximos-vencer' },
-    { t: 'Planilha de contas a Receber', r: '/contrato/proximas-a-vencer/', rep: 'proximas-a-vencer' },
-    { t: 'Consultores', r: '/contrato/consultor/list/', e: 'consultores' },
+    { t: 'Planilha de contas a Receber', r: '/contrato/proximas-a-vencer/', rep: 'planilha-receber' },
+    { t: 'Contas dos próximos 30 dias', r: '/contrato/proximos-30-dias/', rep: 'proximas-a-vencer' },
+    { t: 'Consultores', r: '/contrato/consultor/list/', e: 'consultores', pessoa: ['Consultor', 'Vendedor'] },
   ] },
   { t: 'Nota Fiscal', i: '🧾', c: [
     { t: 'Nota Fiscal', r: '/new/nota-fiscal/overview/', e: 'notas_fiscais' },
@@ -97,14 +117,14 @@ const MENU = [
     { t: 'Ordens de serviço', r: '/ordem_servico/', e: 'ordens_servico' },
     { t: 'Agenda', r: '/ordem_servico/calendar-os/', p: 'agenda' },
     { t: 'Categorias', r: '/ordem_servico/categoria/', e: 'categorias_os' },
-    { t: 'Técnicos', r: '/ordem_servico/tecnico/list/', e: 'tecnicos' },
+    { t: 'Técnicos', r: '/ordem_servico/tecnico/list/', e: 'tecnicos', pessoa: ['Técnico', 'Instalador'] },
   ] },
   { t: 'Assistência Veicular', i: '🚗', c: [
     { t: 'Planos', r: '/veiculo/list-assistances/', e: 'planos_assistencia' },
     { t: 'Solicitações', r: '/assistencia-veicular/solicitations/', e: 'solicitacoes_assistencia' },
     { t: 'Histórico de inclusões', r: '/relatorio/rel-historico-assistencias/', rep: 'historico-assistencias' },
     { t: 'Veículos com assistência', r: '/veiculo/vehicles-with-assistance/', rep: 'veiculos-assistencia' },
-    { t: 'Prestadores', r: '/assistencia-veicular/prestador/list/', e: 'prestadores' },
+    { t: 'Prestadores', r: '/assistencia-veicular/prestador/list/', e: 'prestadores', pessoa: ['Prestador'] },
     { t: 'Serviços', r: '/assistencia-veicular/servico/list/', e: 'servicos_assistencia' },
     { t: 'Motivos', r: '/assistencia-veicular/motive/list/', e: 'motivos_assistencia' },
   ] },
@@ -205,6 +225,19 @@ const EXTRA_ROUTES = {
   '/relatorio/rel-online/': { t: 'Veículos online', rep: 'online', parent: 'Relatórios' },
   '/home/novidades/admin/': { t: 'Gerenciar novidades', e: 'novidades', parent: 'Novidades' },
 };
+
+// Rotas com parâmetro (fora do menu): m = item do menu que fica marcado
+const ROTAS_PARAM = [
+  [/^\/pessoa\/create\/?$/, { t: 'Cadastro de pessoa', p: 'pessoaForm', parent: 'Pessoas', m: '/pessoa/' }],
+  [/^\/pessoa\/create\/categoria\/([^/]+)$/, { t: 'Cadastro de pessoa', p: 'pessoaNova', parent: 'Pessoas', m: '/pessoa/' }],
+  [/^\/pessoa\/update\/(\d+)\/?$/, { t: 'Editar pessoa', p: 'pessoaEditar', parent: 'Pessoas', m: '/pessoa/' }],
+  [/^\/pessoa\/detalhes\/(\d+)(?:\/([\w-]+))?\/?$/, { t: 'Ficha da pessoa', p: 'pessoaFicha', parent: 'Pessoas', m: '/pessoa/' }],
+];
+function acharRota(path) {
+  if (ROUTES[path]) return { r: ROUTES[path], args: [] };
+  for (const [re, r] of ROTAS_PARAM) { const m = re.exec(path); if (m) return { r, args: m.slice(1) }; }
+  return null;
+}
 
 const ROUTES = {};
 // Rotas que o gestor pode abrir: as do seu menu + Minha Conta

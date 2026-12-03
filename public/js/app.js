@@ -2,7 +2,7 @@
 // Gestor entra direto no Painel do Gestor; usuário comum, no dashboard do sistema
 const rotaInicial = () => App.user?.gestor ? '/gestor/empresas/' : '/dashboard-gestao/';
 // Login de gestor só abre as rotas do painel; usuário comum nunca abre as rotas do gestor
-const rotaPermitida = path => !!ROUTES[path] && (App.user?.gestor ? ROTAS_GESTOR.has(path) : !ROUTES[path].g);
+const rotaPermitida = path => { const a = acharRota(path); return !!a && (App.user?.gestor ? ROTAS_GESTOR.has(path) : !a.r.g); };
 
 async function boot() {
   try { App.user = await api('/me'); } catch { return renderLogin(); }
@@ -181,12 +181,13 @@ function route() {
   let path = decodeURIComponent(location.hash.slice(1)) || inicial;
   if (!ROUTES[path] && ROUTES[path + '/']) path += '/';
   // Rota de outro perfil (ex.: gestor abrindo o dashboard da empresa): volta para a tela inicial do perfil
-  if (ROUTES[path] && !rotaPermitida(path)) { if (path !== inicial) { location.hash = '#' + inicial; return; } }
-  const r = rotaPermitida(path) ? ROUTES[path] : null;
+  const achada = acharRota(path);
+  if (achada && !rotaPermitida(path)) { if (path !== inicial) { location.hash = '#' + inicial; return; } }
+  const r = rotaPermitida(path) ? achada.r : null;
   runCleanup();
   $$('[data-nav] a.active').forEach(a => a.classList.remove('active'));
   $$('[data-nav] > li.active').forEach(a => a.classList.remove('active'));
-  const link = $(`[data-nav] a[data-r="${CSS.escape(path)}"]`);
+  const link = $(`[data-nav] a[data-r="${CSS.escape(r?.m || path)}"]`);
   if (link) {
     link.classList.add('active');
     const li = link.closest('[data-group]') || link.closest('[data-single]');
@@ -213,7 +214,7 @@ function route() {
   }
 
   try {
-    if (r.p) Promise.resolve(Pages[r.p](el)).catch(e => { el.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; });
+    if (r.p) Promise.resolve(Pages[r.p](el, ...achada.args)).catch(e => { el.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; });
     else if (r.rep) renderReport(el, r);
     else if (r.e) renderCrud(el, r);
   } catch (e) { console.error(e); el.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; }

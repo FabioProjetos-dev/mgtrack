@@ -568,7 +568,7 @@ function makeGestor() {
   const TABELAS_CONTA = [...TENANT];
   // Itens que toda conta recebe ao ser criada (não contam como "dados" para o aviso)
   // e itens que o gestor já vê no próprio painel (menu Equipamentos)
-  const BASE_CONTA = new Set(['grupos_permissao', 'categorias_os', 'logs', 'equipamentos', 'estoques', 'vendas_equipamento', 'comandos_personalizados', 'transferencias']);
+  const BASE_CONTA = new Set(['grupos_permissao', 'categorias_pessoa', 'categorias_os', 'logs', 'equipamentos', 'estoques', 'vendas_equipamento', 'comandos_personalizados', 'transferencias']);
   const EQUIP_LIVRE = `status = 'Em estoque' AND NOT EXISTS (SELECT 1 FROM veiculos v WHERE v.conta_id = equipamentos.conta_id AND v.equipamento_id = equipamentos.id)`;
 
   r.get('/conta-dono/dados', async (req, res) => {
