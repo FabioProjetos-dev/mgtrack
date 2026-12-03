@@ -183,6 +183,7 @@ Content-Type: application/json
 
 ## Funcionalidades
 
+- **Nome e logo da empresa** no menu lateral: em **Minha Conta → Empresa**, qualquer usuário da empresa troca o nome e envia o logo (PNG ou JPEG, até 1 MB, guardado no banco em `contas_logo`). Sem logo, aparece o "MG" padrão; o painel do gestor continua com a marca MG-TRACK.
 - **Layout** do documento: header com contadores, sidebar recolhível com busca, paleta `#2B3643` / `#364150` / `#36C6D3`. Também funciona no celular.
 - **Dashboards** de Gestão (cards, conectividade, vendas, OS, saúde dos equipamentos, aniversariantes), Financeiro e de Atendimentos.
 - **Monitoramento** em mapa e em grade, com cercas, comandos e tratamento de eventos.

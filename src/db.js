@@ -104,6 +104,8 @@ const SYSTEM_TABLES = {
   sessoes: 'token TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira TIMESTAMP(0) NOT NULL',
   // Sessões do portal do cliente (separadas das sessões do sistema)
   sessoes_cliente: 'token TEXT PRIMARY KEY, acesso_id INTEGER NOT NULL, expira TIMESTAMP(0) NOT NULL',
+  // Logo de cada empresa (menu lateral), enviado em Minha Conta
+  contas_logo: 'conta_id INTEGER PRIMARY KEY, mime TEXT NOT NULL, dados BYTEA NOT NULL, atualizado_em TIMESTAMP(0)',
   // Cada empresa que usa o sistema. interna = 1: conta do dono do MG-TRACK (nunca vence nem paga)
   contas: `id SERIAL PRIMARY KEY, nome TEXT NOT NULL, documento TEXT, responsavel TEXT, email TEXT, telefone TEXT, cidade TEXT,
     plano_id INTEGER, plano_nome TEXT, valor_mensal DOUBLE PRECISION, vencimento DATE, em_teste INTEGER NOT NULL DEFAULT 0,

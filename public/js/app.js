@@ -50,14 +50,28 @@ function menuHTML() {
     : `<li data-single="${esc(m.r)}" ${m.r === '/home/novidades/' ? 'class="nav-news"' : ''}><a href="#${m.r}" data-r="${esc(m.r)}"><span class="ic">${m.i}</span><span class="lbl">${esc(m.t)}</span>${badge(m)}${m.r === '/home/novidades/' ? '<span class="dot-news" data-b="novidades" hidden></span>' : ''}</a></li>`).join('');
 }
 
+// Marca do menu: nome e logo da empresa logada (o gestor e a conta sem logo usam a marca MG-TRACK)
+const nomeMarca = () => (!App.user?.gestor && App.user?.conta?.nome) || 'MG-TRACK';
+function logoHTML(tag) {
+  const logo = !App.user?.gestor && App.user?.conta?.logo, attrs = tag === 'a' ? ` href="#${rotaInicial()}" title="Início"` : '';
+  return logo ? `<${tag} class="brand-logo com-img"${attrs}><img src="/api/conta/logo?v=${encodeURIComponent(logo)}" alt="Logo da empresa"></${tag}>`
+    : `<${tag} class="brand-logo"${attrs}>MG</${tag}>`;
+}
+// Atualiza a marca sem redesenhar a tela (depois de trocar nome ou logo)
+async function atualizarMarca() {
+  App.user = await api('/me');
+  $$('.sidebar .brand-logo, .mobile-bar .brand-logo').forEach(el => { el.outerHTML = logoHTML(el.tagName.toLowerCase()); });
+  $$('[data-marca-nome]').forEach(el => { el.textContent = nomeMarca(); el.title = nomeMarca(); });
+}
+
 function renderLayout() {
   document.body.className = localStorage.getItem('mg.collapsed') === '1' ? 'collapsed' : '';
   $('#root').innerHTML = `
     <div class="mobile-bar"><button class="btn-toggle" data-sidebar aria-label="Abrir menu"><i class="fa fa-bars"></i></button>
-      <a class="brand" href="#${rotaInicial()}"><span class="brand-logo">MG</span><span>MG-TRACK</span></a></div>
+      <a class="brand" href="#${rotaInicial()}">${logoHTML('span')}<span class="lbl" data-marca-nome>${esc(nomeMarca())}</span></a></div>
     <div class="side-fundo" data-fechar-menu></div>
     <aside class="sidebar">
-      <div class="brand"><a class="brand-logo" href="#${rotaInicial()}" title="Início">MG</a><div class="lbl">MG-TRACK<small>${App.user?.gestor ? 'Painel do Gestor' : 'Rastreamento'}</small></div>
+      <div class="brand">${logoHTML('a')}<div class="lbl"><span data-marca-nome title="${esc(nomeMarca())}">${esc(nomeMarca())}</span><small>${App.user?.gestor ? 'Painel do Gestor' : 'Rastreamento'}</small></div>
         <button class="collapse-btn" data-sidebar title="Recolher ou abrir o menu"><i class="fa fa-angles-left"></i></button></div>
       <label class="side-search"><span>🔍</span><input type="search" data-msearch placeholder="Buscar no menu..." aria-label="Buscar no menu"></label>
       <nav><ul class="nav" data-nav>${menuHTML()}</ul></nav>

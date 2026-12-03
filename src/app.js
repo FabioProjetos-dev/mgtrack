@@ -3,6 +3,7 @@ const express = require('express');
 const path = require('path');
 const { query, one, oneSistema, querySistema, ready, checkPassword, hashPassword, comConta, now } = require('./db');
 const { makeCrud, HttpError, log } = require('./crud');
+const site = require('./site');
 const { makeDashboard } = require('./dashboard');
 const { makeReports } = require('./reports');
 const { makeIntegration } = require('./integration');
@@ -114,6 +115,33 @@ app.put('/api/me', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Nome e logo da empresa (aparecem no menu lateral). Qualquer usuário da empresa altera; o gestor usa a marca MG-TRACK.
+const LOGO_MAX = 1024 * 1024;
+app.get('/api/conta/logo', async (req, res) => {
+  const l = await oneSistema('SELECT mime, dados FROM contas_logo WHERE conta_id = ?', [req.user.conta_id]);
+  if (!l) throw new HttpError(404, 'Sem logo.');
+  res.set({ 'Content-Type': l.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000' });
+  res.send(Buffer.from(l.dados));
+});
+app.put('/api/conta/logo', express.raw({ type: () => true, limit: LOGO_MAX }), async (req, res) => {
+  const dados = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), mime = site.detectarMime(dados);
+  if (!['image/png', 'image/jpeg'].includes(mime)) throw new HttpError(400, 'Envie uma imagem PNG ou JPEG.');
+  await querySistema(`INSERT INTO contas_logo (conta_id, mime, dados, atualizado_em) VALUES (?,?,?,?)
+    ON CONFLICT (conta_id) DO UPDATE SET mime = EXCLUDED.mime, dados = EXCLUDED.dados, atualizado_em = EXCLUDED.atualizado_em`, [req.user.conta_id, mime, dados, now()]);
+  res.json({ ok: true });
+});
+app.delete('/api/conta/logo', async (req, res) => {
+  await querySistema('DELETE FROM contas_logo WHERE conta_id = ?', [req.user.conta_id]);
+  res.json({ ok: true });
+});
+app.put('/api/conta/nome', async (req, res) => {
+  const nome = String(req.body?.nome || '').trim().slice(0, 120);
+  if (!nome) throw new HttpError(400, 'Informe o nome da empresa.');
+  if (req.user.gestor) throw new HttpError(403, 'O nome da conta do gestor é alterado no painel.');
+  await querySistema('UPDATE contas SET nome = ? WHERE id = ?', [nome, req.user.conta_id]);
+  res.json({ ok: true });
+});
+
 // Posições do Traccar: atualiza os veículos (no máximo a cada 15 s) antes das telas que mostram posição/conexão
 const SYNC_PATHS = /^\/(monitor|header|dashboard\/gestao|dashboard\/operacao|e\/veiculos)(\/|$)/;
 app.use('/api', (req, res, next) => {
@@ -140,7 +168,7 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use((err, req, res, next) => {
   // Valor único repetido (ex.: IMEI já cadastrado em qualquer conta, login já usado)
   if (err.code === '23505') { err.status = 409; err.message = 'Já existe um cadastro com este valor (ex.: IMEI ou login já usado).'; }
-  if (err.type === 'entity.too.large') err.message = 'Arquivo ou envio grande demais (máximo de 3 MB por arquivo).';
+  if (err.type === 'entity.too.large') err.message = req.path === '/api/conta/logo' ? 'Logo grande demais (máximo de 1 MB).' : 'Arquivo ou envio grande demais (máximo de 3 MB por arquivo).';
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
   if (status >= 500) console.error(err);
   // Erros inesperados (sem status definido) não expõem detalhes; os tratados mostram sua mensagem

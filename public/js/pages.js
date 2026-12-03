@@ -438,7 +438,15 @@ Pages.novidades = async el => {
 // ───────────────────────────── Minha conta
 Pages.minhaConta = async el => {
   const me = await api('/me');
-  el.innerHTML = portlet({ title: 'Minha conta', icon: 'fa-user', body: `<form style="max-width:560px" data-form>
+  const empresa = me.gestor ? '' : portlet({ title: 'Empresa', icon: 'fa-building', body: `<form style="max-width:560px" data-empresa>
+    <div class="form-group"><label class="lb" for="emp-nome">Nome da empresa (aparece no menu)</label><input class="input" id="emp-nome" name="nome" value="${esc(me.conta?.nome || '')}" maxlength="120" required></div>
+    <p><button class="btn btn-primary"><i class="fa fa-check"></i> Salvar nome</button></p></form>
+    <hr style="border:0;border-top:1px solid #e2e8f0;margin:20px 0">
+    <label class="lb">Logo (PNG ou JPEG, até 1 MB; de preferência quadrado)</label>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="logo-prev" data-prev></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn btn-outline"><i class="fa fa-upload"></i> Enviar logo<input type="file" accept="image/png,image/jpeg" data-logo hidden></label>
+      <button class="btn btn-outline" data-tirar><i class="fa fa-trash"></i> Usar o logo padrão</button></div></div>` });
+  el.innerHTML = empresa + portlet({ title: 'Minha conta', icon: 'fa-user', body: `<form style="max-width:560px" data-form>
     <div class="form-group"><label class="lb">Nome</label><input class="input" name="nome" value="${esc(me.nome)}" required></div>
     <div class="form-group"><label class="lb">Login</label><input class="input" value="${esc(me.login)}" disabled></div>
     <div class="form-group"><label class="lb">E-mail</label><input class="input" type="email" name="email" value="${esc(me.email || '')}"></div>
@@ -451,6 +459,27 @@ Pages.minhaConta = async el => {
     const f = e.target;
     try { await api('/me', { method: 'PUT', body: { nome: f.nome.value, email: f.email.value, senha_atual: f.senha_atual.value, senha_nova: f.senha_nova.value } });
       toast('Dados atualizados.'); App.user = await api('/me'); renderHeaderUser(); f.senha_atual.value = f.senha_nova.value = ''; } catch (err) { toast(err.message, true); }
+  };
+  if (me.gestor) return;
+  const prev = () => { $('[data-prev]', el).innerHTML = App.user?.conta?.logo ? `<img src="/api/conta/logo?v=${encodeURIComponent(App.user.conta.logo)}" alt="Logo atual">` : '<span class="brand-logo">MG</span>'; $('[data-tirar]', el).hidden = !App.user?.conta?.logo; };
+  prev();
+  $('[data-empresa]', el).onsubmit = async e => {
+    e.preventDefault();
+    try { await api('/conta/nome', { method: 'PUT', body: { nome: e.target.nome.value } }); await atualizarMarca(); toast('Nome da empresa atualizado.'); } catch (err) { toast(err.message, true); }
+  };
+  $('[data-logo]', el).onchange = async e => {
+    const arq = e.target.files[0]; e.target.value = '';
+    if (!arq) return;
+    if (!['image/png', 'image/jpeg'].includes(arq.type)) return toast('Envie uma imagem PNG ou JPEG.', true);
+    if (arq.size > 1024 * 1024) return toast('Logo grande demais (máximo de 1 MB).', true);
+    try {
+      const r = await fetch('/api/conta/logo', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': arq.type }, body: arq });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `Erro ${r.status}`);
+      await atualizarMarca(); prev(); toast('Logo atualizado.');
+    } catch (err) { toast(err.message, true); }
+  };
+  $('[data-tirar]', el).onclick = async () => {
+    try { await api('/conta/logo', { method: 'DELETE' }); await atualizarMarca(); prev(); toast('Voltou para o logo padrão.'); } catch (err) { toast(err.message, true); }
   };
 };
 

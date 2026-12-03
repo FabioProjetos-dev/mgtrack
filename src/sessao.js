@@ -20,7 +20,8 @@ function encerrarSessao(req, res) { res.setHeader('Set-Cookie', cookie(req, '', 
 // Usuário da sessão com os dados da conta (empresa) dele
 function usuarioDaSessao(token) {
   return oneSistema(`SELECT u.id, u.nome, u.login, u.email, u.conta_id, (u.gestor = 1 AND c.interna = 1) gestor, u.termos_versao, c.nome conta_nome, c.vencimento, c.em_teste, c.ativo conta_ativa,
-      c.interna, c.plano_id, c.plano_nome, c.limite_veiculos, c.limite_usuarios
+      c.interna, c.plano_id, c.plano_nome, c.limite_veiculos, c.limite_usuarios,
+      (SELECT l.atualizado_em FROM contas_logo l WHERE l.conta_id = c.id) logo_em
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE s.token = ? AND s.expira > ? AND u.ativo = 1`, [token, now()]);
 }
@@ -48,7 +49,7 @@ function diasRestantes(c) {
 const contaPublica = u => ({
   nome: u.conta_nome, interna: !!u.interna, plano_id: u.plano_id, plano_nome: u.plano_nome, vencimento: u.vencimento,
   em_teste: !!u.em_teste, dias_restantes: diasRestantes(u), limite_veiculos: u.limite_veiculos, limite_usuarios: u.limite_usuarios,
-  bloqueio: situacao(u),
+  bloqueio: situacao(u), logo: u.logo_em ? String(u.logo_em) : null,
 });
 
 module.exports = { cookies, criarSessao, encerrarSessao, usuarioDaSessao, situacao, contaPublica };

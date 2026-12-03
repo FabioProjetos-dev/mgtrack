@@ -20,6 +20,13 @@ h1, h2, h3 { margin: 0; }
 .brand small { display: block; font-weight: 500; font-size: 11px; color: #a1a1aa; letter-spacing: .3px; margin-top: 2px; }
 .brand-logo { width: 34px; height: 34px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 13px; flex-shrink: 0; letter-spacing: -.5px; }
 a.brand:hover, a.brand-logo:hover { text-decoration: none; }
+.brand-logo.com-img { background: #fff; overflow: hidden; padding: 2px; }
+.brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sidebar .brand .lbl, .mobile-bar .brand, .mobile-bar .brand .lbl { min-width: 0; }
+.sidebar .brand .lbl > span, .mobile-bar .brand .lbl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logo-prev { width: 72px; height: 72px; border-radius: 10px; border: 1px solid #e2e8f0; display: grid; place-items: center; overflow: hidden; background: #fff; flex-shrink: 0; }
+.logo-prev img { width: 100%; height: 100%; object-fit: contain; }
+.logo-prev .brand-logo { width: 100%; height: 100%; font-size: 20px; border-radius: 0; }
 
 /* ── Login */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--side); padding: 16px; }

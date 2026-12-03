@@ -176,7 +176,7 @@ function makeGestor() {
     if (!c) throw new HttpError(404, 'Empresa não encontrada.');
     if (txt(req.query.confirmacao) !== c.nome) throw new HttpError(400, 'Digite o nome exato da empresa para confirmar a exclusão.');
     await querySistema('DELETE FROM sessoes WHERE usuario_id IN (SELECT id FROM usuarios WHERE conta_id = ?)', [id]);
-    for (const t of [...TENANT, 'faturas', 'termos_aceites', 'leandroloc_config']) await querySistema(`DELETE FROM ${t} WHERE conta_id = ?`, [id]);
+    for (const t of [...TENANT, 'faturas', 'termos_aceites', 'leandroloc_config', 'contas_logo']) await querySistema(`DELETE FROM ${t} WHERE conta_id = ?`, [id]);
     await querySistema('DELETE FROM contas WHERE id = ?', [id]);
     await asaas.auditar('conta_excluida', null, { id, nome: c.nome }, req);
     res.json({ ok: true });
