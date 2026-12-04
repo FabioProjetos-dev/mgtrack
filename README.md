@@ -48,7 +48,7 @@ No **Dashboard de Gestão**, o interruptor **MG-TRACK | Gestão Locadora** troca
 2. **Empresa, para ligar o rastreamento** (km e aba Rastreamento de lá): na Gestão Locadora, em **Configurações → Rastreamento — MG-TRACK**, gere a chave. No MG-TRACK, escolha **Gestão Locadora** no dashboard, clique em **Colar a chave** e cole. A chave não é preciso para usar o sistema da locadora aqui dentro.
 3. **Gestor, para cuidar da plataforma da locadora**: o mesmo interruptor aparece em **Empresas clientes** e abre o painel da plataforma (empresas, planos, pagamentos) com o login do dono.
 
-A Gestão Locadora só aceita ser aberta dentro dos endereços do MG-TRACK listados no `frame-ancestors` dela (`server.js` e `vercel.json` do LeandroLoc: `mgtrack.vercel.app`, `mgtrack-fabio-s-dev1.vercel.app` e o beta `mgtrack-git-beta-fabio-s-dev1.vercel.app`). Domínio novo do MG-TRACK: inclua lá também, senão a janela fica em branco.
+A Gestão Locadora só aceita ser aberta dentro dos endereços do MG-TRACK listados no `frame-ancestors` dela (`server.js` e `vercel.json` do LeandroLoc: `sistema.mgtrack.com.br`, `www.gestaolocadora.com.br`, `mgtrack.vercel.app`, `mgtrack-fabio-s-dev1.vercel.app` e o beta `mgtrack-git-beta-fabio-s-dev1.vercel.app`). Domínio novo do MG-TRACK: inclua lá também, senão a janela fica em branco.
 
 O LeandroLoc busca em `GET /api/integracao/leandroloc/veiculos` os km dos veículos, ligados pela placa, para os contratos e avisos por km. Os km são a distância total calculada pelo Traccar (`totalDistance`); rastreadores que usam só `/api/integracao/posicoes` não são medidos. A chave fica cifrada como a do Asaas. Código: `src/leandroloc.js`, `src/leandroloc-frota.js` e `public/js/locadora.js`.
 
