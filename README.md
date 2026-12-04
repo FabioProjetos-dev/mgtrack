@@ -198,6 +198,18 @@ Content-Type: application/json
   - toda alteração fica registrada no log de auditoria.
 - **49 relatórios**, agenda de OS, estoque por técnico, comandos em massa e para equipamentos offline, câmeras, novidades e minha conta.
 
+### Banco vinculado ao Asaas (saldo e extrato automáticos)
+
+Mesma lógica da Gestão Locadora. Em **Financeiro → Banco**, o botão **Conta Asaas** (ícone de corrente) da linha do banco liga esse banco a uma conta Asaas da empresa:
+
+1. No Asaas, abra **Integrações → Chaves de API**, gere a chave (começa com `$aact_prod_`) e cole na janela. Ao vincular, são importados os lançamentos dos últimos 12 meses.
+2. Ao abrir **Saldo dos bancos** e **Extrato**, o saldo e os lançamentos novos vêm sozinhos do Asaas (no máximo a cada 5 minutos). O botão **Atualizar agora** força a leitura.
+3. Neste banco valem só os lançamentos do Asaas: contas pagas e transferências lançadas nele deixam de somar no saldo e no extrato dele, porque o dinheiro já aparece no extrato do Asaas. A transferência continua contando no outro banco, se ele for manual. O saldo inicial é calculado e não é editado à mão.
+4. **Desvincular** apaga o extrato importado e o banco volta a ser manual, com o mesmo saldo de hoje.
+
+Só lemos os dados (`GET /finance/balance` e `GET /financialTransactions`): nada é movimentado no Asaas. A chave fica cifrada e nunca volta ao navegador. A mesma conta Asaas não pode ser vinculada em dois bancos da empresa.
+O financeiro do gestor (**Caixa e bancos**) usa o mesmo código (`src/conta-asaas.js`). Extrato em `movimentos_banco`; vínculo nas colunas extras de `bancos`.
+
 ### Pessoas, pedidos e estoque
 
 - **Cadastro de pessoa por categoria**: as abas e os campos mudam conforme o *Comportamento do cadastro* da categoria (Pessoas → Categoria), e não pelo nome dela.
@@ -251,6 +263,7 @@ src/planos.js        Planos de assinatura (tabela planos e planos iniciais)
 src/termos.js        Texto inicial do Termo de Uso
 src/gestor.js        API do painel do gestor (/api/gestor/*)
 src/financeiro-gestor.js  Financeiro da gestão (/api/gestor/financeiro/*)
+src/conta-asaas.js   Banco vinculado ao Asaas: saldo e extrato automáticos (bancos das empresas e financeiro do gestor)
 src/plataforma.js    Configurações e Termo de Uso salvos no painel
 src/site.js          Textos, cores e imagens do site público
 src/schema.js        Esquema único das entidades → tabelas, API e formulários

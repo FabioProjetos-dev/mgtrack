@@ -85,6 +85,11 @@ antesSalvar.listsystem = async (data, id) => {
   if (data.pessoa_id && !data.cpf_cnpj) data.cpf_cnpj = (await raw('pessoas', data.pessoa_id))?.cpf_cnpj ?? null;
 };
 antesSalvar.contas_pagar = async data => { if (data.fornecedor_id && !data.fornecedor) data.fornecedor = (await raw('pessoas', data.fornecedor_id))?.nome ?? null; };
+// Banco vinculado ao Asaas (src/conta-asaas.js): o saldo inicial é calculado a partir do saldo real e não é editado à mão
+antesSalvar.bancos = async (data, id) => {
+  if (id && (await raw('bancos', id))?.integracao) delete data.saldo_inicial;
+};
+antesExcluir.bancos = async row => { await query('DELETE FROM movimentos_banco WHERE banco_id = ? AND conta_id = ?', [row.id, row.conta_id]); };
 antesSalvar.transferencias_banco = async data => {
   if (data.origem_id && data.origem_id === data.destino_id) throw new HttpError(400, 'Os bancos de origem e destino devem ser diferentes.');
   if (data.valor !== undefined && !(data.valor > 0)) throw new HttpError(400, 'Informe um valor maior que zero.');

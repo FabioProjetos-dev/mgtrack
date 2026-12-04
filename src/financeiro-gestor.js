@@ -12,6 +12,7 @@ const express = require('express');
 const { querySistema, oneSistema, today, now } = require('./db');
 const { HttpError } = require('./crud');
 const asaas = require('./asaas');
+const { nomeTipo, testarChave, lerSaldoExtrato } = require('./conta-asaas');
 const plataforma = require('./plataforma');
 
 /* ───────────── Utilitários ───────────── */
@@ -146,40 +147,7 @@ const SQL_MOVIMENTOS = `
 /* ───────────── Conta Asaas vinculada (só leitura: saldo e extrato) ───────────── */
 
 const INTERVALO_MIN = 5;
-const PAGINAS_POR_VEZ = 6;
-const TIPOS_ASAAS = {
-  PAYMENT_RECEIVED: 'Cobrança recebida', PAYMENT_FEE: 'Taxa de cobrança', PAYMENT_REVERSAL: 'Estorno de cobrança',
-  PAYMENT_FEE_REVERSAL: 'Estorno de taxa', TRANSFER: 'Transferência / Pix enviado', TRANSFER_FEE: 'Taxa de transferência',
-  TRANSFER_REVERSAL: 'Transferência devolvida', PIX_TRANSACTION_CREDIT: 'Pix recebido', PIX_TRANSACTION_DEBIT: 'Pix enviado',
-  PIX_TRANSACTION_CREDIT_FEE: 'Taxa de Pix', PIX_TRANSACTION_CREDIT_REFUND: 'Devolução de Pix', BILL_PAYMENT: 'Pagamento de conta',
-  BILL_PAYMENT_FEE: 'Taxa de pagamento de conta', BILL_PAYMENT_CANCELLED: 'Pagamento de conta cancelado',
-  INTERNAL_TRANSFER_CREDIT: 'Transferência recebida (Asaas)', INTERNAL_TRANSFER_DEBIT: 'Transferência enviada (Asaas)',
-  CREDIT: 'Crédito', DEBIT: 'Débito', CHARGEBACK: 'Contestação (chargeback)', MOBILE_PHONE_RECHARGE: 'Recarga de celular',
-  RECEIVABLE_ANTICIPATION_GROSS_CREDIT: 'Antecipação', RECEIVABLE_ANTICIPATION_FEE: 'Taxa de antecipação',
-  PAYMENT_MESSAGING_NOTIFICATION_FEE: 'Taxa de notificação', PAYMENT_SMS_NOTIFICATION_FEE: 'Taxa de SMS',
-  INVOICE_FEE: 'Taxa de nota fiscal', CARD_SALE_RECEIVED: 'Venda no cartão',
-};
-const nomeTipo = t => TIPOS_ASAAS[t] || (t ? String(t).replace(/_/g, ' ').toLowerCase() : 'Movimento');
-const ambienteDaChave = chave => (/^\$aact_prod_/.test(chave) ? 'producao' : /^\$aact_hmlg_/.test(chave) ? 'sandbox' : null);
-
-// Mesma chamada do Asaas usada nos pagamentos, com mensagens próprias desta tela
-async function chamarConta(cfg, caminho) {
-  try { return await asaas.chamar(cfg, 'GET', caminho); } catch (e) {
-    if (/Chave de API|outro ambiente/.test(e.message)) throw new HttpError(400, 'A chave do Asaas desta conta foi recusada. Vincule a conta de novo em Caixa e bancos.');
-    throw e;
-  }
-}
-
-async function testarChave(chave) {
-  chave = String(chave || '').trim();
-  const ambiente = ambienteDaChave(chave);
-  if (!ambiente) throw new HttpError(400, 'Chave inválida. A chave de API do Asaas começa com $aact_prod_ (ou $aact_hmlg_ no sandbox).');
-  const cfg = { chave, ambiente };
-  const saldo = await chamarConta(cfg, '/finance/balance');
-  let titular = null;
-  try { titular = (await asaas.chamar(cfg, 'GET', '/myAccount/commercialInfo'))?.name || null; } catch { titular = null; }
-  return { chave, ambiente, saldo: Number(saldo?.balance) || 0, titular };
-}
+const DICA = 'Vincule a conta de novo em Caixa e bancos.';
 
 async function vincular(contaId, chave) {
   const t = await testarChave(chave);
@@ -220,44 +188,15 @@ async function sincronizarConta(contaId, { forcar = false } = {}) {
     await querySistema('UPDATE gf_contas_bancarias SET sinc_erro = ? WHERE id = ?', ['A chave salva não pôde ser lida. Vincule a conta de novo.', contaId]);
     return false;
   }
-  const cfg = { chave, ambiente: conta.integracao_ambiente };
+  const cfg = { chave, ambiente: conta.integracao_ambiente, dica: DICA };
   try {
-    const saldo = Number((await chamarConta(cfg, '/finance/balance'))?.balance);
-    if (!Number.isFinite(saldo)) throw new HttpError(502, 'O Asaas não informou o saldo.');
-    // Extrato: retoma 3 dias antes do último ponto (lançamentos podem chegar com data retroativa)
-    const fim = today();
-    let inicio = conta.sinc_ate ? somarDias(String(conta.sinc_ate).slice(0, 10), -3) : String(conta.sinc_desde || somarDias(fim, -30)).slice(0, 10);
-    if (inicio > fim) inicio = fim;
-    let offset = 0, maisDados = true, ultimaData = null;
-    for (let pag = 0; pag < PAGINAS_POR_VEZ && maisDados; pag++) {
-      const q = new URLSearchParams({ startDate: inicio, finishDate: fim, offset: String(offset), limit: '100', order: 'asc' });
-      const lista = await chamarConta(cfg, '/financialTransactions?' + q);
-      const itens = Array.isArray(lista?.data) ? lista.data : [];
-      const porId = new Map();
-      for (const m of itens) {
-        const valor = Number(m.value);
-        if (!m.id || !/^\d{4}-\d{2}-\d{2}/.test(String(m.date || '')) || !Number.isFinite(valor)) continue;
-        porId.set(String(m.id).slice(0, 60), {
-          externo_id: String(m.id).slice(0, 60), data: String(m.date).slice(0, 10), valor,
-          saldo: m.balance !== null && Number.isFinite(Number(m.balance)) ? Number(m.balance) : null,
-          tipo: String(m.type || '').slice(0, 80), descricao: String(m.description || nomeTipo(m.type)).slice(0, 300),
-          pagamento_id: m.paymentId ? String(m.paymentId).slice(0, 60) : null,
-        });
-        ultimaData = String(m.date).slice(0, 10);
-      }
-      if (porId.size) {
-        // A página inteira num único comando (rápido mesmo com banco remoto)
-        await querySistema(`INSERT INTO gf_movimentos_bancarios (conta_bancaria_id, externo_id, data, valor, saldo, tipo, descricao, pagamento_id)
-          SELECT ?, x.externo_id, x.data, x.valor, x.saldo, x.tipo, x.descricao, x.pagamento_id
-          FROM jsonb_to_recordset(?::jsonb) AS x(externo_id TEXT, data DATE, valor NUMERIC, saldo NUMERIC, tipo TEXT, descricao TEXT, pagamento_id TEXT)
-          ON CONFLICT (conta_bancaria_id, externo_id) DO UPDATE SET data = EXCLUDED.data, valor = EXCLUDED.valor,
-            saldo = EXCLUDED.saldo, tipo = EXCLUDED.tipo, descricao = EXCLUDED.descricao`, [contaId, JSON.stringify([...porId.values()])]);
-      }
-      maisDados = !!lista?.hasMore && itens.length > 0;
-      offset += itens.length;
-    }
-    // Se ainda há páginas, a próxima sincronização continua da última data importada
-    const ate = maisDados ? (ultimaData || inicio) : fim;
+    // A página inteira num único comando (rápido mesmo com banco remoto)
+    const { saldo, ate, maisDados } = await lerSaldoExtrato(cfg, conta, lista => querySistema(
+      `INSERT INTO gf_movimentos_bancarios (conta_bancaria_id, externo_id, data, valor, saldo, tipo, descricao, pagamento_id)
+       SELECT ?, x.externo_id, x.data, x.valor, x.saldo, x.tipo, x.descricao, x.pagamento_id
+       FROM jsonb_to_recordset(?::jsonb) AS x(externo_id TEXT, data DATE, valor NUMERIC, saldo NUMERIC, tipo TEXT, descricao TEXT, pagamento_id TEXT)
+       ON CONFLICT (conta_bancaria_id, externo_id) DO UPDATE SET data = EXCLUDED.data, valor = EXCLUDED.valor,
+         saldo = EXCLUDED.saldo, tipo = EXCLUDED.tipo, descricao = EXCLUDED.descricao`, [contaId, JSON.stringify(lista)]));
     await querySistema(`UPDATE gf_contas_bancarias SET saldo_real = ?, saldo_real_em = ?::timestamp, sinc_ate = ?, sinc_erro = NULL,
         saldo_inicial = ? - COALESCE((SELECT SUM(valor) FROM gf_movimentos_bancarios WHERE conta_bancaria_id = ?), 0),
         sinc_em = CASE WHEN ? THEN NULL ELSE sinc_em END

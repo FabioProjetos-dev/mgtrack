@@ -2,6 +2,9 @@ const express = require('express');
 const { query, today, nowDate, fmtDate, TODAY } = require('./db');
 const { CONN, HORAS } = require('./dashboard');
 const { HttpError } = require('./crud');
+const contaAsaas = require('./conta-asaas');
+// Banco vinculado ao Asaas (src/conta-asaas.js): saldo e extrato vêm do extrato importado; contas pagas e transferências nele não contam de novo
+const VINCULADO = col => `${col} IN (SELECT id FROM bancos WHERE integracao IS NOT NULL)`;
 
 // Cada relatório: título, colunas [chave, rótulo, tipo], se usa período e a consulta (async).
 // Atenção: as consultas rodam no contexto da conta (tabelas viram CTEs filtradas, ver db.js), então o
@@ -150,12 +153,21 @@ const REPORTS = {
       WHERE v.status = 'Ativo' AND COALESCE(v.bloqueado,0) = 0 AND (p.habilitar_bloqueio = 1 OR g.id IS NOT NULL) AND ${TODAY} - d.desde >= COALESCE(p.bloqueio_dias,0)
       AND (v.placa ILIKE ? OR p.nome ILIKE ?) ORDER BY dias DESC`, [like(q), like(q)]) },
   'saldo-bancos': { title: 'Saldo dos bancos',
-    cols: [['nome','Banco'],['agencia','Agência'],['conta','Conta'],['inicial','Saldo inicial','money'],['entradas','Recebimentos','money'],['saidas','Pagamentos','money'],['transf','Transferências','money'],['saldo','Saldo calculado','money']],
-    run: async ({ q }) => (await query(`SELECT b.nome, b.agencia, b.conta, COALESCE(b.saldo_inicial,0) inicial,
-        (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_receber WHERE banco_id = b.id AND status='Pago') entradas,
-        (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_pagar WHERE banco_id = b.id AND status='Pago') saidas,
-        (SELECT COALESCE(SUM(CASE WHEN destino_id = b.id THEN valor ELSE -valor END),0) FROM transferencias_banco WHERE b.id IN (origem_id, destino_id)) transf
-      FROM bancos b WHERE b.nome ILIKE ? ORDER BY b.nome`, [like(q)])).map(b => ({ ...b, saldo: Math.round((b.inicial + b.entradas - b.saidas + b.transf) * 100) / 100 })) },
+    cols: [['nome','Banco'],['agencia','Agência'],['conta','Conta'],['inicial','Saldo inicial','money'],['entradas','Recebimentos','money'],['saidas','Pagamentos','money'],['transf','Transferências','money'],['saldo','Saldo calculado','money'],['origem','Origem do saldo']],
+    run: async ({ q }) => {
+      await contaAsaas.sincronizarTodos();
+      return (await query(`SELECT b.nome, b.agencia, b.conta, COALESCE(b.saldo_inicial,0) inicial, b.integracao, b.saldo_real_em, b.sinc_erro,
+          CASE WHEN b.integracao IS NOT NULL THEN (SELECT COALESCE(SUM(valor),0) FROM movimentos_banco WHERE banco_id = b.id AND valor > 0)
+            ELSE (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_receber WHERE banco_id = b.id AND status='Pago') END entradas,
+          CASE WHEN b.integracao IS NOT NULL THEN (SELECT COALESCE(-SUM(valor),0) FROM movimentos_banco WHERE banco_id = b.id AND valor < 0)
+            ELSE (SELECT COALESCE(SUM(COALESCE(valor_pago,valor)),0) FROM contas_pagar WHERE banco_id = b.id AND status='Pago') END saidas,
+          CASE WHEN b.integracao IS NOT NULL THEN 0
+            ELSE (SELECT COALESCE(SUM(CASE WHEN destino_id = b.id THEN valor ELSE -valor END),0) FROM transferencias_banco WHERE b.id IN (origem_id, destino_id)) END transf
+        FROM bancos b WHERE b.nome ILIKE ? ORDER BY b.nome`, [like(q)])).map(({ integracao, saldo_real_em, sinc_erro, ...b }) => ({ ...b,
+        saldo: Math.round((b.inicial + b.entradas - b.saidas + b.transf) * 100) / 100,
+        origem: !integracao ? 'Lançamentos' : sinc_erro ? `Asaas (erro: ${sinc_erro})`
+          : `Asaas${saldo_real_em ? ', atualizado em ' + String(saldo_real_em).slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : ''}` }));
+    } },
   'planilha-receber': { title: 'Planilha de contas a receber (cliente × mês, no ano da data final)', periodo: true,
     cols: [['cliente','Cliente'], ...['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].map((m, i) => ['m' + (i + 1), m, 'money']), ['total','Total','money']],
     run: ({ ate, q }) => query(`SELECT COALESCE(p.nome,'Sem cliente') cliente, ${Array.from({ length: 12 }, (_, i) => `SUM(CASE WHEN EXTRACT(MONTH FROM r.vencimento) = ${i + 1} THEN r.valor ELSE 0 END) m${i + 1}`).join(', ')}, SUM(r.valor) total
@@ -201,15 +213,24 @@ const REPORTS = {
       ) x ORDER BY tipo DESC, previsto DESC`, [de, ate, de, ate]) },
   'extrato': { title: 'Extrato bancário', periodo: true,
     cols: [['data','Data','date'],['banco','Banco'],['descricao','Descrição'],['entrada','Entrada','money'],['saida','Saída','money'],['saldo','Saldo','money']],
-    run: async ({ de, ate, q }) => saldoAcumulado(await query(`SELECT * FROM (
-        SELECT r.data_pagamento data, b.nome banco, r.descricao, COALESCE(r.valor_pago,r.valor) entrada, 0::double precision saida FROM contas_receber r LEFT JOIN bancos b ON b.id = r.banco_id
-          WHERE r.status='Pago' AND ${PER('r.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ?
-        UNION ALL SELECT p.data_pagamento, b.nome, p.descricao, 0, COALESCE(p.valor_pago,p.valor) FROM contas_pagar p LEFT JOIN bancos b ON b.id = p.banco_id
-          WHERE p.status='Pago' AND ${PER('p.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ?
-        UNION ALL SELECT t.data, b.nome, 'Transferência enviada ' || COALESCE(t.descricao,''), 0, t.valor FROM transferencias_banco t JOIN bancos b ON b.id = t.origem_id WHERE ${PER('t.data')} AND b.nome ILIKE ?
-        UNION ALL SELECT t.data, b.nome, 'Transferência recebida ' || COALESCE(t.descricao,''), t.valor, 0 FROM transferencias_banco t JOIN bancos b ON b.id = t.destino_id WHERE ${PER('t.data')} AND b.nome ILIKE ?
-        ) x ORDER BY data`, [de, ate, like(q), de, ate, like(q), de, ate, like(q), de, ate, like(q)]),
-      x => x.entrada - x.saida) },
+    run: async ({ de, ate, q }) => {
+      await contaAsaas.sincronizarTodos();
+      const linhas = await query(`SELECT * FROM (
+        SELECT r.data_pagamento data, b.nome banco, r.descricao, COALESCE(r.valor_pago,r.valor) entrada, 0::double precision saida, NULL tipo FROM contas_receber r LEFT JOIN bancos b ON b.id = r.banco_id
+          WHERE r.status='Pago' AND ${PER('r.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ? AND NOT COALESCE(${VINCULADO('r.banco_id')}, FALSE)
+        UNION ALL SELECT p.data_pagamento, b.nome, p.descricao, 0, COALESCE(p.valor_pago,p.valor), NULL FROM contas_pagar p LEFT JOIN bancos b ON b.id = p.banco_id
+          WHERE p.status='Pago' AND ${PER('p.data_pagamento')} AND COALESCE(b.nome,'') ILIKE ? AND NOT COALESCE(${VINCULADO('p.banco_id')}, FALSE)
+        UNION ALL SELECT t.data, b.nome, 'Transferência enviada ' || COALESCE(t.descricao,''), 0, t.valor, NULL FROM transferencias_banco t JOIN bancos b ON b.id = t.origem_id
+          WHERE ${PER('t.data')} AND b.nome ILIKE ? AND b.integracao IS NULL
+        UNION ALL SELECT t.data, b.nome, 'Transferência recebida ' || COALESCE(t.descricao,''), t.valor, 0, NULL FROM transferencias_banco t JOIN bancos b ON b.id = t.destino_id
+          WHERE ${PER('t.data')} AND b.nome ILIKE ? AND b.integracao IS NULL
+        UNION ALL SELECT m.data, b.nome, m.descricao, GREATEST(m.valor,0)::double precision, GREATEST(-m.valor,0)::double precision, m.tipo FROM movimentos_banco m JOIN bancos b ON b.id = m.banco_id
+          WHERE ${PER('m.data')} AND b.nome ILIKE ? AND b.integracao IS NOT NULL
+        ) x ORDER BY data`, [de, ate, like(q), de, ate, like(q), de, ate, like(q), de, ate, like(q), de, ate, like(q)]);
+      // Lançamento do Asaas: "Asaas · tipo — descrição"
+      for (const l of linhas) { if (l.tipo) { const n = contaAsaas.nomeTipo(l.tipo); l.descricao = `Asaas · ${n}${l.descricao && l.descricao !== n ? ' — ' + l.descricao : ''}`; } delete l.tipo; }
+      return saldoAcumulado(linhas, x => x.entrada - x.saida);
+    } },
   'fluxo-caixa': { title: 'Fluxo de caixa', periodo: true,
     cols: [['data','Data','date'],['entradas_prev','Entradas previstas','money'],['saidas_prev','Saídas previstas','money'],['entradas','Entradas realizadas','money'],['saidas','Saídas realizadas','money'],['saldo','Saldo acumulado','money']],
     run: async ({ de, ate }) => saldoAcumulado(await query(`SELECT data, SUM(ep) entradas_prev, SUM(sp) saidas_prev, SUM(er) entradas, SUM(sr) saidas FROM (

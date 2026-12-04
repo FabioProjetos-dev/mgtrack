@@ -77,7 +77,13 @@ const TABELAS_CONTRATO = {
   contrato_config: `conta_id INTEGER PRIMARY KEY, assinatura_imagem TEXT, assinatura_nome TEXT, assinatura_em TIMESTAMP(0), assinatura_nome_pendente TEXT,
     clausulas TEXT, multa_atraso NUMERIC(6,3), juros_dia NUMERIC(6,3), cidade_foro TEXT`,
 };
-const TENANT = new Set([...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(TABELAS_CONTRATO)]);
+// Extrato importado da conta Asaas vinculada a um banco do financeiro (src/conta-asaas.js); cada lançamento uma vez só
+const TABELAS_FINANCEIRO = {
+  movimentos_banco: `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, banco_id INTEGER NOT NULL, externo_id TEXT NOT NULL, data DATE NOT NULL,
+    valor NUMERIC(14,2) NOT NULL, saldo NUMERIC(14,2), tipo TEXT, descricao TEXT, pagamento_id TEXT, criado_em TIMESTAMP(0) DEFAULT ${NOW},
+    UNIQUE (banco_id, externo_id)`,
+};
+const TENANT = new Set([...Object.keys(E), 'viagens', 'arquivos_dados', ...Object.keys(TABELAS_CONTRATO), ...Object.keys(TABELAS_FINANCEIRO)]);
 const TENANT_RE = new RegExp(`\\b(${[...TENANT].join('|')})\\b`, 'g');
 let schemaName = 'public';
 
@@ -181,6 +187,9 @@ const EXTRA_COLS = {
   veiculos: { km_gps: 'DOUBLE PRECISION', km_gps_imei: 'TEXT', km_gps_em: 'TIMESTAMP(0)' },
   // gestor = 1: acessa o painel do gestor (só usuários da conta do dono)
   usuarios: { gestor: 'INTEGER NOT NULL DEFAULT 0', termos_versao: 'INTEGER', ultimo_acesso: 'TIMESTAMP(0)' },
+  // Conta Asaas vinculada ao banco (src/conta-asaas.js): chave cifrada, saldo lido do Asaas e ponto da última sincronização
+  bancos: { integracao: 'TEXT', integracao_ambiente: 'TEXT', integracao_chave: 'TEXT', integracao_titular: 'TEXT', saldo_real: 'NUMERIC(14,2)',
+    saldo_real_em: 'TIMESTAMP(0)', sinc_em: 'TIMESTAMP(0)', sinc_desde: 'DATE', sinc_ate: 'DATE', sinc_erro: 'TEXT' },
 };
 const VIAGENS = `id SERIAL PRIMARY KEY, conta_id INTEGER NOT NULL, veiculo_id INTEGER, motorista_id INTEGER, inicio TIMESTAMP(0), fim TIMESTAMP(0), origem TEXT, destino TEXT,
   km DOUBLE PRECISION, vel_max DOUBLE PRECISION, vel_media DOUBLE PRECISION, paradas INTEGER, tempo_parado_min INTEGER, litros DOUBLE PRECISION`;
@@ -217,6 +226,10 @@ async function migrate() {
   for (const [t, def] of Object.entries(TABELAS_CONTRATO)) if (!have[t]) {
     await querySistema(`CREATE TABLE IF NOT EXISTS ${t} (${def})`);
     if (t !== 'contrato_config') await querySistema(`CREATE INDEX IF NOT EXISTS ix_${t}_conta ON ${t}(conta_id, contrato_id)`);
+  }
+  for (const [t, def] of Object.entries(TABELAS_FINANCEIRO)) if (!have[t]) {
+    await querySistema(`CREATE TABLE IF NOT EXISTS ${t} (${def})`);
+    await querySistema(`CREATE INDEX IF NOT EXISTS ix_${t}_conta ON ${t}(conta_id, banco_id, data)`);
   }
   if (!have.equipamentos) await querySistema('CREATE UNIQUE INDEX IF NOT EXISTS ux_equipamentos_imei ON equipamentos(imei)');
   // O login é único em todo o sistema (o login identifica a conta da empresa)

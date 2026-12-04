@@ -13,6 +13,7 @@ const { cookies, criarSessao, encerrarSessao, usuarioDaSessao, situacao, contaPu
 const { makePublico, makeAssinatura } = require('./assinatura');
 const { makeGestor } = require('./gestor');
 const { makeLeandroloc, makeLeandrolocPublico } = require('./leandroloc');
+const { makeContaAsaas } = require('./conta-asaas');
 const plataforma = require('./plataforma');
 const { makeRegras } = require('./regras');
 const { makePortal } = require('./portal');
@@ -159,6 +160,8 @@ app.get('/api/traccar/status', async (req, res) => {
 });
 
 app.use('/api', makeLeandroloc());
+// Banco do financeiro vinculado a uma conta Asaas (saldo e extrato automáticos)
+app.use('/api', makeContaAsaas());
 app.use('/api', makeContratos());
 app.use('/api', makeRegras());
 app.use('/api', makeCrud());

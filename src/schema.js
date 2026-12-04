@@ -294,7 +294,9 @@ const E = {
       F('consultor_id','Consultor','ref','consultores'), F('valor_original','Valor original','money'), F('data','Data','date'), F('pedido_id','Pedido','ref',{ ref: 'pedidos', hidden: true, fixo: true })], list: ['nome','pessoa_id','categoria_id','centro_custo_id','consultor_id','valor_original','data'] },
   bancos: { label: 'Banco', plural: 'Bancos', title: 'nome',
     fields: [F('nome','Nome','text',REQ), F('agencia','Agência'), F('conta','Conta'), F('saldo_inicial','Saldo inicial','money'),
-      F('empresa_id','Empresa','ref','empresas'), F('ativo','Ativo','bool',{ def: 1 })], list: ['nome','empresa_id','agencia','conta','saldo_inicial','ativo'] },
+      F('empresa_id','Empresa','ref','empresas'), F('ativo','Ativo','bool',{ def: 1 })], list: ['nome','empresa_id','agencia','conta','saldo_inicial','ativo'],
+    // Conta Asaas vinculada: saldo e extrato automáticos (src/conta-asaas.js, public/js/conta-asaas.js)
+    actions: [{ key: 'asaas', label: 'Conta Asaas (saldo e extrato automáticos)', icon: 'fa-link', tela: 'contaAsaas' }] },
   transferencias_banco: { label: 'Transferência', plural: 'Transferências entre bancos', title: 'id', dateField: 'data',
     fields: [F('origem_id','Banco de origem','ref',{ ref: 'bancos', req: true }), F('destino_id','Banco de destino','ref',{ ref: 'bancos', req: true }), F('valor','Valor','money',REQ), F('data','Data','date',REQ), F('descricao','Descrição')],
     list: ['data','origem_id','destino_id','valor','descricao'] },
