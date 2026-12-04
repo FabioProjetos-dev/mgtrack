@@ -304,9 +304,9 @@ function makeGestor() {
       const s = String(b.leandroloc_url || '').trim();
       let u = null;
       if (s) {
-        try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch { throw new HttpError(400, 'Endereço do LeandroLoc inválido.'); }
+        try { u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); } catch { throw new HttpError(400, 'Endereço da Gestão Locadora inválido.'); }
         const local = ['localhost', '127.0.0.1'].includes(u.hostname) && !process.env.VERCEL;
-        if (u.protocol !== 'https:' && !local) throw new HttpError(400, 'O endereço do LeandroLoc precisa começar com https://.');
+        if (u.protocol !== 'https:' && !local) throw new HttpError(400, 'O endereço da Gestão Locadora precisa começar com https://.');
       }
       v.leandroloc_url = u ? u.origin : '';
     }

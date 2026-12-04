@@ -40,18 +40,19 @@ indicadores, gráficos de pizza, alertas não tratados, rastreadores online por 
 ordens de serviço do dia, clientes (mensalidade, atraso e saúde dos equipamentos) e ativações x cancelamentos de contratos.
 Depois vêm vendas, aniversariantes, ordens de serviço por mês e saúde dos equipamentos.
 
-## Integração com o LeandroLoc
+## Integração com a Gestão Locadora (LeandroLoc)
 
-No **Dashboard de Gestão**, o interruptor **MG-TRACK | LeandroLoc** alterna entre os dados do rastreamento e o painel da locadora (frota, contratos, financeiro).
+No **Dashboard de Gestão**, o interruptor **MG-TRACK | Gestão Locadora** troca o rastreamento pelo próprio sistema da locadora, aberto dentro do MG-TRACK. Lá se cria, altera e exclui tudo (veículos, clientes, contratos, financeiro, manutenções), como no site da locadora. Cada pessoa entra com o **próprio usuário da Gestão Locadora** e valem as permissões dela; o login fica salvo no navegador. O botão **Abrir em nova aba** abre o mesmo sistema fora do MG-TRACK.
 
-1. **Gestor**: em **Configurações**, informe o **Endereço do LeandroLoc**. No painel da plataforma do LeandroLoc, informe o endereço do MG-TRACK.
-2. **Empresa**: no LeandroLoc, em **Configurações → Rastreamento — MG-TRACK**, gere a chave. No MG-TRACK, escolha **LeandroLoc** no dashboard e cole.
+1. **Gestor**: em **Configurações**, informe o **Endereço da Gestão Locadora** (ex.: `https://www.gestaolocadora.com.br`). No painel da plataforma da locadora, informe o endereço do MG-TRACK.
+2. **Empresa, para ligar o rastreamento** (km e aba Rastreamento de lá): na Gestão Locadora, em **Configurações → Rastreamento — MG-TRACK**, gere a chave. No MG-TRACK, escolha **Gestão Locadora** no dashboard, clique em **Colar a chave** e cole. A chave não é preciso para usar o sistema da locadora aqui dentro.
+3. **Gestor, para cuidar da plataforma da locadora**: o mesmo interruptor aparece em **Empresas clientes** e abre o painel da plataforma (empresas, planos, pagamentos) com o login do dono.
 
-3. **Gestor, para ver os números da plataforma**: o mesmo interruptor aparece em **Empresas clientes**. Gere a chave no painel da plataforma do LeandroLoc (**Configurações → Painel do gestor do MG-TRACK**) e cole ali. Mostra indicadores e empresas do LeandroLoc, só para leitura.
+A Gestão Locadora só aceita ser aberta dentro dos endereços do MG-TRACK listados no `frame-ancestors` dela (`server.js` e `vercel.json` do LeandroLoc: `mgtrack.vercel.app`, `mgtrack-fabio-s-dev1.vercel.app` e o beta `mgtrack-git-beta-fabio-s-dev1.vercel.app`). Domínio novo do MG-TRACK: inclua lá também, senão a janela fica em branco.
 
 O LeandroLoc busca em `GET /api/integracao/leandroloc/veiculos` os km dos veículos, ligados pela placa, para os contratos e avisos por km. Os km são a distância total calculada pelo Traccar (`totalDistance`); rastreadores que usam só `/api/integracao/posicoes` não são medidos. A chave fica cifrada como a do Asaas. Código: `src/leandroloc.js`, `src/leandroloc-frota.js` e `public/js/locadora.js`.
 
-Pela aba **Rastreamento** do LeandroLoc, a locadora vê a posição dos veículos, cadastra, altera e remove veículos, troca o rastreador e bloqueia/desbloqueia. Tudo é gravado aqui pelas rotas `/api/integracao/leandroloc/frota`, com a chave da conta, e aparece em Comandos e nos logs como "Nome (LeandroLoc)". Valem o limite de veículos do plano e a cobrança por veículo. O que é feito no MG-TRACK não é levado para o cadastro do LeandroLoc.
+Pela aba **Rastreamento** do LeandroLoc, a locadora vê a posição dos veículos, cadastra, altera e remove veículos, troca o rastreador e bloqueia/desbloqueia. Tudo é gravado aqui pelas rotas `/api/integracao/leandroloc/frota`, com a chave da conta, e aparece em Comandos e nos logs como "Nome (Gestão Locadora)". Valem o limite de veículos do plano e a cobrança por veículo. O que é feito no MG-TRACK não é levado para o cadastro do LeandroLoc.
 
 ## Validar antes de publicar (beta → main)
 

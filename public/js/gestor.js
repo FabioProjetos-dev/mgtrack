@@ -718,9 +718,9 @@ Pages.gConfig = async el => {
     <div class="full"><label class="check"><input type="checkbox" name="cadastro_aberto" ${cfg.cadastro_aberto ? 'checked' : ''}> Permitir que novas empresas se cadastrem sozinhas pelo site</label></div>
     <div><label class="lb">Dias de teste grátis</label><input class="input" type="number" min="1" max="90" name="dias_teste" value="${cfg.dias_teste}">
       <small class="text-muted">O cliente vê os dias restantes no topo do sistema. Depois disso o acesso é travado e ele vai para a página de planos até pagar ou você renovar.</small></div>
-    <div class="full form-section">Integração com o LeandroLoc</div>
-    <div><label class="lb">Endereço do LeandroLoc</label><input class="input" name="leandroloc_url" value="${esc(cfg.leandroloc_url)}" placeholder="https://...">
-      <small class="text-muted">Usado no interruptor do Dashboard de Gestão das empresas. Cada empresa cola a própria chave.</small></div>
+    <div class="full form-section">Gestão Locadora</div>
+    <div><label class="lb">Endereço da Gestão Locadora</label><input class="input" name="leandroloc_url" value="${esc(cfg.leandroloc_url)}" placeholder="https://...">
+      <small class="text-muted">Aberto no interruptor do Dashboard de Gestão das empresas e em Empresas clientes. Ex.: https://www.gestaolocadora.com.br</small></div>
     <div class="full form-section">Financeiro da gestão</div>
     <div><label class="lb">Multa por atraso (%)</label><input class="input" name="multa_atraso_pct" value="${esc(String(fin.multa_atraso_pct).replace('.', ','))}">
       <small class="text-muted">Sugerida ao dar baixa numa conta a receber vencida.</small></div>
