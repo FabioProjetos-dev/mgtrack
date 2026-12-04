@@ -2,7 +2,6 @@
 // e = entidade (CRUD), f = filtro fixo, p = página especial, rep = relatório
 const MENU = [
   { t: 'Dashboard de Gestão', i: '📊', r: '/dashboard-gestao/', p: 'dashGestao' },
-  { t: 'Dashboard Financeiro', i: '💰', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
   { t: 'Dashboard Consultor', i: '🤝', r: '/seller/', p: 'dashConsultor' },
   { t: 'Pessoas', i: '🏢', c: [
     { t: 'Pessoas', r: '/pessoa/', e: 'pessoas' },
@@ -59,6 +58,7 @@ const MENU = [
     { t: 'Operadora', r: '/chip/operadora/', e: 'operadoras' },
   ] },
   { t: 'Financeiro', i: '💳', c: [
+    { t: 'Dashboard', r: '/dashboard-financeiro/', p: 'dashFinanceiro' },
     { t: 'Contas a receber', r: '/financeiro/contas-receber/', e: 'contas_receber' },
     { t: 'Contas a pagar', r: '/financeiro/contas-pagar/', e: 'contas_pagar' },
     { t: 'Contas recorrentes', r: '/financeiro/contas-recorrente/', e: 'contas_recorrentes' },
