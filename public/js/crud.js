@@ -43,6 +43,9 @@ const abrirCadastro = { pessoas: id => go(id ? `/pessoa/update/${id}` : '/pessoa
 function renderCrud(el, route) {
   const ent = App.meta[route.e];
   const fixed = route.f || {};
+  // Filtro com lista de valores (ex.: status Resolvido ou Fechado): vai como "a|b" e não preenche o formulário
+  const presets = Object.fromEntries(Object.entries(fixed).filter(([, v]) => !Array.isArray(v)));
+  const filtroFixo = Object.fromEntries(Object.entries(fixed).map(([k, v]) => [k, Array.isArray(v) ? v.join('|') : v]));
   const st = { q: '', page: 1, limit: 25, sort: '', dir: 'desc', de: '', ate: '', status: '', filtros: {} };
   const statusField = fieldOf(ent, 'status');
   const showStatusFilter = statusField && statusField.type === 'select' && !('status' in fixed);
@@ -53,7 +56,7 @@ function renderCrud(el, route) {
 
   // Colunas: as da lista + as que o usuário escolher (guardado neste navegador)
   const chaveCols = `mg.cols.${ent.key}`;
-  const todas = ent.fields.filter(f => !['password', 'secret', 'lista'].includes(f.type) && !(f.name in fixed) && !(route.esconder || []).includes(f.name));
+  const todas = ent.fields.filter(f => !['password', 'secret', 'lista'].includes(f.type) && !(f.name in presets) && !(route.esconder || []).includes(f.name));
   let visiveis = null;
   try { visiveis = JSON.parse(localStorage.getItem(chaveCols)); } catch { /* ignora */ }
   if (!Array.isArray(visiveis)) visiveis = ent.list;
@@ -97,7 +100,7 @@ function renderCrud(el, route) {
   };
   cabeca();
 
-  const params = (extra = {}) => ({ ...st.filtros, ...fixed, q: st.q, page: st.page, limit: st.limit, sort: st.sort, dir: st.dir, de: st.de, ate: st.ate, status: fixed.status ?? st.status, ...extra });
+  const params = (extra = {}) => ({ ...st.filtros, ...filtroFixo, q: st.q, page: st.page, limit: st.limit, sort: st.sort, dir: st.dir, de: st.de, ate: st.ate, status: filtroFixo.status ?? st.status, ...extra });
   let linhas = [];
   const contar = () => {
     $('[data-selecao]', el).hidden = !sel.size; $('[data-nsel]', el).textContent = `${sel.size} selecionado(s)`;
@@ -136,15 +139,15 @@ function renderCrud(el, route) {
 
   const novo = () => {
     if (route.pessoa) return go('/pessoa/create/categoria/' + encodeURIComponent(route.pessoa[0]));
-    if (ent.upload) return enviarArquivo(fixed, load);
+    if (ent.upload) return enviarArquivo(presets, load);
     if (abrirCadastro[ent.key]) return abrirCadastro[ent.key]();
-    openForm(ent.key, null, fixed, load);
+    openForm(ent.key, null, presets, load);
   };
   const editar = id => {
     const r = linhas.find(x => x.id === id);
     if (route.pessoa && r?.pessoa_id) return go(`/pessoa/update/${r.pessoa_id}`);
     if (abrirCadastro[ent.key]) return abrirCadastro[ent.key](id);
-    openForm(ent.key, id, fixed, load);
+    openForm(ent.key, id, presets, load);
   };
   const recarregar = () => { st.page = 1; load(); };
 

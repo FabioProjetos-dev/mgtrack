@@ -245,6 +245,11 @@ const REPORTS = {
     run: ({ q }) => query(`SELECT k.numero, p.nome cliente, p.telefone, k.data_fim, k.data_fim - ${TODAY} dias, k.valor_mensal
       FROM contratos k LEFT JOIN pessoas p ON p.id = k.pessoa_id WHERE k.status='Ativo' AND k.data_fim BETWEEN ${TODAY} AND ${TODAY} + 60
       AND (k.numero ILIKE ? OR COALESCE(p.nome,'') ILIKE ?) ORDER BY k.data_fim`, [like(q), like(q)]) },
+  'contratos-30-dias': { title: 'Contratos vencendo em 30 dias',
+    cols: [['numero','Contrato'],['cliente','Cliente'],['telefone','Telefone'],['data_fim','Fim','date'],['dias','Dias restantes','number'],['valor_mensal','Mensalidade','money']],
+    run: ({ q }) => query(`SELECT k.numero, p.nome cliente, p.telefone, k.data_fim, k.data_fim - ${TODAY} dias, k.valor_mensal
+      FROM contratos k LEFT JOIN pessoas p ON p.id = k.pessoa_id WHERE k.status='Ativo' AND k.data_fim BETWEEN ${TODAY} AND ${TODAY} + 30
+      AND (k.numero ILIKE ? OR COALESCE(p.nome,'') ILIKE ?) ORDER BY k.data_fim`, [like(q), like(q)]) },
   'proximas-a-vencer': { title: 'Planilha de contas a receber (próximos 30 dias)',
     cols: [['vencimento','Vencimento','date'],['cliente','Cliente'],['telefone','Telefone'],['descricao','Descrição'],['valor','Valor','money']],
     run: ({ q }) => query(`SELECT r.vencimento, p.nome cliente, p.telefone, r.descricao, r.valor FROM contas_receber r LEFT JOIN pessoas p ON p.id = r.pessoa_id

@@ -187,7 +187,9 @@ Content-Type: application/json
 
 - **Nome e logo da empresa** no menu lateral: em **Minha Conta → Empresa**, qualquer usuário da empresa troca o nome e envia o logo (PNG ou JPEG, até 1 MB, guardado no banco em `contas_logo`). Sem logo, aparece o "MG" padrão; o painel do gestor continua com a marca MG-TRACK.
 - **Layout** do documento: header com contadores, sidebar recolhível com busca, paleta `#2B3643` / `#364150` / `#36C6D3`. Também funciona no celular.
-- **Dashboards** de Gestão (cards, conectividade, vendas, OS, saúde dos equipamentos, aniversariantes), Financeiro e de Atendimentos. Só o de Gestão fica solto no menu; os outros são o primeiro item do grupo deles (Financeiro → Dashboard, Atendimentos → Dashboard).
+- **Menu lateral** na ordem do layout de referência: Dashboard de Gestão, Veículos no Mapa, Atendimentos, Instalação, Clientes, Veículos, Equipamentos, Chips, Financeiro, Contratos, Nota Fiscal, Assistência Veicular, Manutenções, Sinistros, Vistorias, Check List, Relatórios, Anúncios, Vídeo Aulas, Novidades e Configurações. Cada grupo começa pelos submenus do layout (ex.: Atendimentos → Chamados abertos, Em atendimento, Histórico, Pesquisa de satisfação) e depois traz as demais telas do sistema. Vários submenus são a mesma lista com um filtro de situação (`f` em `public/js/menu.js`, aceita lista de valores). Relatórios abre por categoria: Operacionais, Financeiros, Instalações e Exportações.
+- **Dashboards** de Gestão (cards, conectividade, vendas, OS, saúde dos equipamentos, aniversariantes), Financeiro (Financeiro → Dashboard), de Atendimentos (Atendimentos → Dashboard) e do consultor (Contratos → Dashboard do consultor).
+- **Cadastros novos**: Modelos de veículo (Veículos → Modelos), Modelos de rastreador (Equipamentos → Modelos), Planos de dados (Chips) e Vídeo Aulas (título, categoria Instalação ou Plataforma e link do vídeo; o botão **Assistir** abre o vídeo em outra aba).
 - **Monitoramento** em mapa e em grade, com cercas, comandos e tratamento de eventos.
 - **Cadastros** de todos os módulos do menu, com pesquisa, filtros, ordenação, paginação, exportação CSV e impressão.
 - **Regras de negócio**:

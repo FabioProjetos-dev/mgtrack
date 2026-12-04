@@ -90,6 +90,14 @@ antesSalvar.bancos = async (data, id) => {
   if (id && (await raw('bancos', id))?.integracao) delete data.saldo_inicial;
 };
 antesExcluir.bancos = async row => { await query('DELETE FROM movimentos_banco WHERE banco_id = ? AND conta_id = ?', [row.id, row.conta_id]); };
+// Vídeo aula: só links http(s), para o botão Assistir não abrir outro tipo de endereço
+antesSalvar.video_aulas = async data => {
+  if (data.url !== undefined && data.url !== null) {
+    const u = String(data.url).trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(u)) throw new HttpError(400, 'Link do vídeo inválido: use o endereço completo, começando com https://');
+    data.url = u.slice(0, 500);
+  }
+};
 antesSalvar.transferencias_banco = async data => {
   if (data.origem_id && data.origem_id === data.destino_id) throw new HttpError(400, 'Os bancos de origem e destino devem ser diferentes.');
   if (data.valor !== undefined && !(data.valor > 0)) throw new HttpError(400, 'Informe um valor maior que zero.');

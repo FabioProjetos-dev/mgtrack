@@ -291,6 +291,8 @@ function makeCrud() {
       if (v === undefined || v === '' || OCULTO.has(f.type) || typeof v !== 'string') continue;
       if (f.type === 'bool') { where.push(`COALESCE(t."${f.name}",0) = ?`); params.push(['1', 'true'].includes(v) ? 1 : 0); }
       else if (['ref', 'number', 'money', 'file'].includes(f.type)) { if (!Number.isFinite(Number(v))) continue; where.push(`t."${f.name}" = ?`); params.push(Number(v)); }
+      // Lista de valores "a|b" (submenus como Histórico = Resolvido ou Fechado): só em campos de opções
+      else if (f.type === 'select' && v.includes('|')) { const l = v.split('|').slice(0, 10); where.push(`t."${f.name}"::text IN (${l.map(() => '?').join(',')})`); params.push(...l); }
       else { where.push(`t."${f.name}"::text = ?`); params.push(v); }
     }
     if (ent.dateField && DATE_RE.test(req.query.de || '')) { where.push(`t."${ent.dateField}"::date >= ?`); params.push(req.query.de); }

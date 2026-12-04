@@ -440,3 +440,11 @@ a.pie-row:hover { background: var(--bg-alt); text-decoration: none; }
   .ficha-menu a { white-space: nowrap; flex-shrink: 0; }
 }
 @media print { .ficha { display: block; } .ficha-menu, .selecao, .filtros { display: none !important; } }
+
+/* Relatórios → categorias (pages.js) */
+.rel-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.rel-lista a { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.rel-lista a:hover { border-color: var(--accent); }
+.rel-lista a i { color: var(--accent); }
+.rel-lista a span { flex: 1; font-weight: 600; }
+.rel-lista a small { color: var(--text-3); }

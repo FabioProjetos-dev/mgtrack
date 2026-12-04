@@ -530,3 +530,23 @@ function renderReport(el, route) {
   };
   run();
 }
+
+/* ───────────── Relatórios → Operacionais, Financeiros, Instalações, Exportações (RELATORIOS_GRUPOS em menu.js) ───────────── */
+for (const [pagina, grupo] of Object.entries(RELATORIOS_GRUPOS)) {
+  Pages[pagina] = el => {
+    const itens = grupo.itens.map(([r, t]) => ({ r, t: t || ROUTES[r]?.t })).filter(x => x.t && ROUTES[x.r]);
+    const dica = pagina === 'relExportacoes'
+      ? '<p class="text-muted" style="margin-top:0">Toda lista e todo relatório do sistema têm os botões <b>CSV</b> e <b>Copiar</b> para levar os dados ao Excel. Abaixo, os registros de uso do sistema.</p>' : '';
+    el.innerHTML = portlet({ title: grupo.t, icon: 'fa-chart-line', body: `${dica}<div class="rel-lista">${itens.map(x =>
+      `<a href="#${esc(x.r)}"><i class="fa fa-file-lines"></i><span>${esc(x.t)}</span>${ROUTES[x.r].parent && ROUTES[x.r].parent !== 'Relatórios' ? `<small>${esc(ROUTES[x.r].parent)}</small>` : ''}</a>`).join('')}</div>` });
+  };
+}
+
+/* ───────────── Vídeo Aulas: abre o link do vídeo em outra aba ───────────── */
+Telas.assistirAula = async id => {
+  try {
+    const a = await api(`/e/video_aulas/${id}`);
+    if (!/^https?:\/\//i.test(a.url || '')) return toast('Esta aula está sem link de vídeo.', true);
+    window.open(a.url, '_blank', 'noopener');
+  } catch (e) { toast(e.message, true); }
+};

@@ -461,7 +461,7 @@ const E = {
   manutencoes: { label: 'Manutenção', plural: 'Manutenções', title: 'descricao', dateField: 'data', order: 't.data DESC',
     fields: [F('veiculo_id','Veículo','ref',{ ref: 'veiculos', req: true }), F('plano_id','Plano','ref','planos_manutencao'), F('descricao','Descrição','text',REQ),
       F('data','Data','date'), F('km','Km','number'), F('valor','Valor','money'), F('oficina','Oficina'),
-      F('status','Status','select',{ options: ['Agendada','Realizada','Cancelada'], def: 'Agendada' }),
+      F('status','Status','select',{ options: ['Agendada','Em andamento','Realizada','Cancelada'], def: 'Agendada' }),
       F('responsavel','Responsável')],
     list: ['data','veiculo_id','responsavel','descricao','plano_id','km','valor','status'] },
   despesas: { label: 'Despesa', plural: 'Despesas', title: 'descricao', dateField: 'data', order: 't.data DESC',
@@ -501,6 +501,24 @@ const E = {
   formularios_check: { label: 'Formulário', plural: 'Formulários', title: 'nome',
     fields: [F('nome','Nome','text',REQ), F('descricao','Descrição'), F('campos','Campos (um por linha)','textarea'), F('ativo','Ativo','bool',{ def: 1 })],
     list: ['nome','descricao','ativo'] },
+
+  // ───────────── Cadastros do menu de referência (Veículos → Modelos, Equipamentos → Modelos, Chips → Planos de dados, Vídeo Aulas)
+  modelos_veiculo: { label: 'Modelo de veículo', plural: 'Modelos de veículo', title: 'nome',
+    fields: [F('nome','Modelo','text',REQ), F('marca','Marca'), F('tipo','Tipo','select',['Carro','Moto','Caminhão','Utilitário','Ônibus','Máquina','Outro']),
+      F('observacoes','Observações','textarea')], list: ['nome','marca','tipo'], search: ['nome','marca'] },
+  modelos_equipamento: { label: 'Modelo de rastreador', plural: 'Modelos de rastreador', title: 'nome',
+    fields: [F('nome','Modelo','text',REQ), F('fabricante','Fabricante'), F('tipo','Tipo','select',['Rastreador','Câmera','Bloqueador','Sensor','Outro']),
+      F('protocolo','Protocolo'), F('valor','Valor de referência','money'), F('observacoes','Observações','textarea')],
+    list: ['nome','fabricante','tipo','protocolo','valor'], search: ['nome','fabricante','protocolo'] },
+  planos_dados: { label: 'Plano de dados', plural: 'Planos de dados', title: 'nome',
+    fields: [F('nome','Nome','text',REQ), F('operadora_id','Operadora','ref','operadoras'), F('franquia_mb','Franquia (MB)','number'),
+      F('valor','Valor mensal','money'), F('ativo','Ativo','bool',{ def: 1 })], list: ['nome','operadora_id','franquia_mb','valor','ativo'] },
+  video_aulas: { label: 'Vídeo aula', plural: 'Vídeo aulas', title: 'titulo', order: 't.ordem NULLS LAST, t.titulo',
+    fields: [F('titulo','Título','text',REQ), F('categoria','Categoria','select',{ options: ['Instalação','Plataforma'], def: 'Plataforma', req: true }),
+      F('url','Link do vídeo','text',{ req: true, ajuda: 'Endereço do vídeo (YouTube, Vimeo, Google Drive...). Começa com https://' }),
+      F('descricao','Descrição','textarea'), F('ordem','Ordem','number'), F('ativo','Ativo','bool',{ def: 1 })],
+    list: ['titulo','categoria','descricao','ativo'], search: ['titulo','descricao'],
+    actions: [{ key: 'assistir', label: 'Assistir', icon: 'fa-play', tela: 'assistirAula' }] },
 
   // ───────────── Anúncios / Configurações / Novidades
   anuncios: { label: 'Anúncio', plural: 'Anúncios', title: 'titulo',
